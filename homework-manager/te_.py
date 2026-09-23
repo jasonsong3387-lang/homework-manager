@@ -3,11 +3,15 @@ import os
 import socket
 import time
 import secrets
-from pydantic import BaseModel
+from copy import deepcopy
+from pathlib import Path
+from pydantic import BaseModel, Field
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 
-# 데이터 파일 경로
+# 기존 실행 폴더의 데이터 파일을 그대로 사용합니다.
+# 업데이트 시 실사용 데이터의 위치를 변경하거나 이동하지 않습니다.
 DATA_FILE = "homework_data.json"
 
 # 기본 데이터 세팅 (송지유, 송지안 다자녀 기반 구조)
@@ -61,8 +65,8 @@ def load_data():
                 data = json.load(f)
                 
                 # 구형 데이터 마이그레이션 및 필드 동기화
-                if "children" not in data:
-                    data = DEFAULT_DATA
+                if "children" not in data or not isinstance(data["children"], dict):
+                    data = deepcopy(DEFAULT_DATA)
                 
                 # '첫째', '둘째' 한글 이름 임시 매핑 대응
                 if "첫째 🧑" in data["children"]:
@@ -113,10 +117,13 @@ def load_data():
                                 task["reward_minutes"] = 5
                 return data
         except Exception:
-            return DEFAULT_DATA
+            # 손상된 파일을 호출 간 공유하는 기본 객체를 그대로 반환하면
+            # 한 요청의 변경이 이후 요청에도 남을 수 있습니다.
+            return deepcopy(DEFAULT_DATA)
     else:
-        save_data(DEFAULT_DATA)
-        return DEFAULT_DATA
+        initial_data = deepcopy(DEFAULT_DATA)
+        save_data(initial_data)
+        return initial_data
 
 def save_data(data):
     """데이터를 JSON 파일에 저장합니다."""
@@ -132,6 +139,7 @@ def get_subjects(child_data, goal_type):
 
 # FastAPI 인스턴스 생성
 app = FastAPI(title="초등 스스로 다자녀 숙제방 API")
+app.mount("/island-assets", StaticFiles(directory=Path(__file__).parent / "static"), name="island-assets")
 
 # --- API 입출력 모델 선언 (Pydantic) ---
 class PinVerifyRequest(BaseModel):
@@ -183,6 +191,27 @@ class RewardActionRequest(BaseModel):
 class RewardLogDeleteRequest(BaseModel):
     child: str
     timestamp: float
+    admin_token: str
+
+class RewardLogEditRequest(BaseModel):
+    child: str
+    timestamp: float
+    name: str = Field(min_length=1, max_length=200)
+    minutes: int = Field(strict=True)
+    original_minutes: int
+    original_name: str
+    direction: int
+    admin_token: str
+
+ADMIN_SESSIONS = {}
+
+def reward_log_direction(log):
+    if log.get("direction") in (1, -1):
+        return log["direction"]
+    if log.get("unit") == "points" or log.get("goal_type") == "B" or log.get("name", "").startswith("숙제 승인:"):
+        return 1
+    # Older time entries do not always distinguish adjustments from coupon use.
+    return None
 
 class RewardAdjustRequest(BaseModel):
     child: str
@@ -196,8 +225,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>🌟 지유 & 지안 스스로 숙제방 & 보상 🌟</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#4b896e">
+    <title>🌿 지유 & 지안의 스스로 숲</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- SweetAlert2 (예쁜 알림창) -->
@@ -221,58 +251,85 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         }
         [v-cloak] { display: none; }
     </style>
+    <link rel="stylesheet" href="/island-assets/island.css?v=3">
+    <link rel="stylesheet" href="/island-assets/villagers.css?v=2">
 </head>
 <body class="min-h-screen pb-12 text-slate-800">
 
     <div id="app" v-cloak>
-        <section v-if="!isAuthenticated" class="min-h-screen flex items-center justify-center px-4 bg-gradient-to-br from-amber-50 to-sky-50">
-            <div class="w-full max-w-md bg-white rounded-3xl border border-amber-100 shadow-xl p-6">
-                <h1 class="kids-title text-3xl text-center text-amber-600 mb-2">✨ 스스로 목표방 ✨</h1>
-                <p class="text-center text-sm text-slate-500 mb-6">내 이름을 고르고 비밀번호를 입력해 주세요.</p>
+      <div class="forest-world" :class="{ 'sunset-island': sunsetMode }">
+        <div v-if="celebrating" class="leaf-celebration" aria-hidden="true"><span v-for="n in 16" :key="n" :style="{ '--i': n }">{{ n % 3 === 0 ? '✦' : '🍃' }}</span></div>
+        <section v-if="!isAuthenticated" class="island-entry">
+            <div class="entry-landscape" aria-hidden="true"></div>
+            <div class="entry-story">
+                <span class="island-eyebrow">JIYU & JIAN · OUR LITTLE ISLAND</span>
+                <div class="island-bunting" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                <div class="wood-sign"><span>지유와 지안의</span><h1>스스로 숲</h1><span class="sign-leaf" aria-hidden="true">🌿</span></div>
+                <p class="entry-tagline">작은 도전이 자라는<br><strong>우리들의 초록빛 섬.</strong></p>
+                <p class="entry-caption">숙제 하나, 뿌듯함 하나.<br>오늘도 우리 같이 한 뼘 자라 볼까?</p>
+                <div class="entry-friends">
+                    <span class="villager isabelle entry-isabelle" aria-hidden="true"></span>
+                    <div class="friend-dialog"><span class="speaker-label">여울의 환영 인사</span><p>기다리고 있었어!<br>오늘도 멋진 추억을 만들어 보자.</p><span class="dialog-dots" aria-hidden="true">● ● ●</span></div>
+                    <span class="villager nook entry-nook" aria-hidden="true"></span>
+                </div>
+            </div>
+            <div class="passport w-full max-w-md bg-white rounded-3xl border border-amber-100 shadow-xl p-6">
+                <div class="passport-top"><span>🌿 섬 주민 안내소</span><span>WELCOME HOME</span></div>
+                <div class="passport-seal" aria-hidden="true">ISLAND<br><b>✿</b><br>RESIDENT</div>
+                <div class="welcome-mascot" aria-hidden="true">🍃</div>
+                <h2 class="kids-title text-3xl text-center text-amber-600 mb-2">어서 와, 오늘의 주인공!</h2>
+                <p class="text-center text-sm text-slate-500 mb-6">이름을 고르면 나만의 섬 여행이 시작돼요.</p>
                 <div class="grid grid-cols-2 gap-3 mb-5">
                     <button v-for="childName in childNames" :key="childName" @click="selectedChild = childName"
-                            class="p-4 rounded-2xl font-black text-sm transition-all"
+                            class="resident-button p-4 rounded-2xl font-black text-sm transition-all" :aria-pressed="selectedChild === childName"
                             :class="selectedChild === childName ? 'bg-amber-400 text-slate-800 shadow-md scale-105' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'">
-                        {{ childName }}
+                        <span class="resident-avatar villager" :class="childName.includes('지유') ? 'rabbit' : 'bear'" aria-hidden="true"></span>
+                        {{ childName }}<small>{{ selectedChild === childName ? '✓ 이 이름으로 여행할게요' : '나의 주민 여권 고르기' }}</small>
                     </button>
                     <button @click="switchToAdmin" class="col-span-2 p-4 rounded-2xl font-black text-sm bg-purple-100 text-purple-700 hover:bg-purple-200 transition-all">
-                        👨‍👩‍👧‍👦 엄빠 모드
+                        🏡 엄빠 안내소 · 부모님 로그인
                     </button>
                 </div>
-                <input v-model="loginPin" type="password" maxlength="4" placeholder="비밀번호 4자리 (기본 0000)"
+                <label for="island-pin" class="pin-label">주민 비밀번호</label>
+                <input id="island-pin" v-model="loginPin" @keyup.enter="loginChild" type="password" inputmode="numeric" autocomplete="current-password" maxlength="4" placeholder="비밀번호 4자리"
                        class="w-full border border-slate-200 rounded-xl px-4 py-3 text-center tracking-[0.5em] mb-3">
                 <button @click="loginChild" class="w-full bg-amber-500 hover:bg-amber-600 text-white font-black py-3 rounded-xl">
-                    내 목표방 들어가기
+                    나의 섬으로 출발! &nbsp; →
                 </button>
+                <p class="passport-footnote">🌼 잘하는 것보다, 스스로 해보는 게 멋진 거야.</p>
             </div>
+            <span class="entry-footer">OUR COZY LITTLE FOREST · 오늘도 만나서 반가워</span>
         </section>
 
-        <section v-else-if="showGoalChooser" class="min-h-screen flex items-center justify-center px-4 bg-gradient-to-br from-amber-50 to-sky-50">
+        <section v-else-if="showGoalChooser" class="goal-chooser min-h-screen flex items-center justify-center px-4 bg-gradient-to-br from-amber-50 to-sky-50">
             <div class="w-full max-w-2xl">
-                <h2 class="text-center text-2xl font-black text-slate-700 mb-2">{{ selectedChild }}의 목표방</h2>
-                <p class="text-center text-sm text-slate-500 mb-6">들어갈 목표를 골라 주세요.</p>
+                <p class="island-eyebrow text-center">YOUR ISLAND, YOUR ADVENTURE</p>
+                <h2 class="kids-title text-center text-2xl font-black text-slate-700 mb-2">{{ selectedChild }}의 작은 섬</h2>
+                <p class="text-center text-sm text-slate-500 mb-6">오늘은 어디에서 멋진 일을 해볼까?</p>
+                <div class="island-map"><img src="/island-assets/little-island.png" alt="학교와 사과나무 정원이 있는 우리들의 작은 섬" width="1536" height="1024"><span class="map-label map-school">배움의 숲</span><span class="map-label map-garden">꿈꾸는 정원</span><span class="map-compass" aria-hidden="true">N<br>✧</span></div>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                     <button @click="enterGoal('A')" class="text-left bg-white border-2 border-amber-200 hover:border-amber-500 rounded-3xl p-6 shadow-md transition-all">
-                        <span class="text-4xl">📚</span>
-                        <h3 class="text-xl font-black text-amber-700 mt-3">A형 목표</h3>
+                        <span class="destination-art meadow" aria-hidden="true"><span class="villager isabelle"></span><span class="destination-number">01</span><span class="destination-prop">📚</span></span>
+                        <h3 class="text-xl font-black text-amber-700 mt-3">🌿 배움의 숲 <small>· A형 목표</small></h3>
                         <p class="text-sm text-slate-500 mt-2">스스로 숙제방<br>숙제를 완료하고 자유 시간을 모아요.</p>
                     </button>
                     <button @click="enterGoal('B')" class="text-left bg-white border-2 border-sky-200 hover:border-sky-500 rounded-3xl p-6 shadow-md transition-all">
-                        <span class="text-4xl">🚀</span>
-                        <h3 class="text-xl font-black text-sky-700 mt-3">B형 목표</h3>
+                        <span class="destination-art orchard" aria-hidden="true"><span class="villager nook"></span><span class="destination-number">02</span><span class="destination-prop">🌱</span></span>
+                        <h3 class="text-xl font-black text-sky-700 mt-3">🌱 꿈꾸는 정원 <small>· B형 목표</small></h3>
                         <p class="text-sm text-slate-500 mt-2">내 미래투자<br>나와 가족을 위한 일을 포인트로 모아요.</p>
                     </button>
                 </div>
+                <button @click="goHome" class="chooser-back">← 주민 선택으로 돌아가기</button>
             </div>
         </section>
 
-        <div v-else>
+        <div v-else class="island-dashboard">
         <!-- 1. 상단 헤더 -->
         <header class="bg-white border-b border-amber-100 shadow-sm sticky top-0 z-50 px-4 py-3">
             <div class="max-w-4xl mx-auto flex justify-between items-center">
                 <h1 class="text-xl md:text-2xl font-black text-amber-600 flex items-center gap-2 kids-title">
-                    <span v-if="currentGoalType === 'A'">✨ 스스로 숙제방 ✨</span>
-                    <span v-else>🚀 내 미래를 위한 투자</span>
+                    <span v-if="currentGoalType === 'A'">🌿 스스로 숲 · 숙제방</span>
+                    <span v-else>🌱 스스로 숲 · 꿈꾸는 정원</span>
                 </h1>
                 
                 <div class="flex items-center gap-2 ml-4 flex-wrap justify-end">
@@ -298,16 +355,37 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     <button @click="goHome" class="bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs md:text-sm px-3 py-2 rounded-full shadow-sm">
                         처음 화면
                     </button>
+                    <button @click="toggleSunset" class="ambience-button" :aria-pressed="sunsetMode" :aria-label="sunsetMode ? '햇살 분위기로 바꾸기' : '노을빛 분위기로 바꾸기'">{{ sunsetMode ? '☀️ 햇살' : '🌅 노을빛' }}</button>
                 </div>
             </div>
         </header>
 
         <main class="max-w-4xl mx-auto px-4 mt-4">
+            <section class="island-hero">
+                <div class="hero-copy"><span class="island-eyebrow">{{ islandDate }} · 나의 작은 성장 여행</span>
+                    <h2 class="kids-title">{{ selectedChild.replace(/[^가-힣a-zA-Z0-9 ]/g, '').trim() || '우리 가족' }},<br>오늘도 한 뼘 자라볼까?</h2>
+                    <p>{{ currentGoalType === 'A' ? '작은 숙제 하나가 모여, 신나는 자유 시간이 돼요.' : '나와 가족을 위한 작은 실천, 커다란 꿈의 씨앗이 돼요.' }}</p>
+                    <span class="hero-ticket">🍃 서두르지 않아도 괜찮아. 하나씩 해보자!</span>
+                </div>
+                <div class="hero-stamp" aria-hidden="true">우리들의<br><strong>작은 섬</strong><br>🌴</div>
+                <div class="hero-villager" aria-hidden="true"><span class="villager" :class="selectedChild.includes('지유') ? 'rabbit' : 'bear'"></span><span class="villager-name">{{ selectedChild.includes('지유') ? '지유의 토끼 친구' : '지안의 곰돌이 친구' }}</span></div>
+            </section>
+            <section class="villager-message" aria-label="섬 친구의 응원">
+                <button class="guide-character" @click="nextGreeting" aria-label="여울에게 다음 응원 듣기"><span class="villager isabelle" aria-hidden="true"></span><span class="tap-spark" aria-hidden="true">✦</span></button>
+                <div class="message-paper"><span class="speaker-label">여울 · 섬 안내소</span><p aria-live="polite">{{ guideGreetings[greetingIndex] }}</p><span class="message-hint">친구를 톡 누르면, 다른 응원을 들려줘요.</span><button @click="nextGreeting" aria-label="다음 응원" class="next-dialog">▼</button></div>
+                <span class="tiny-flower" aria-hidden="true">✿</span>
+            </section>
+            <section class="forest-progress" aria-label="현재 목표 진행 상황">
+                <div class="forest-guide" aria-hidden="true">{{ taskProgress === 100 ? '🌳' : '🌱' }}</div>
+                <div class="progress-copy"><h3>{{ forestMessage }}</h3><p>등록된 도전 {{ forestTasks.length }}개 중 {{ finishedTasks }}개 완료 신청 · {{ approvedTasks }}개 승인</p>
+                    <div class="forest-track" role="progressbar" :aria-valuenow="taskProgress" aria-valuemin="0" aria-valuemax="100" aria-label="완료 신청 비율"><span :style="{ width: taskProgress + '%' }"></span></div>
+                </div><strong class="progress-number">{{ taskProgress }}<small>%</small></strong>
+            </section>
             
             <!-- 🧑‍🤝‍🧑 아이 선택 탭 -->
             <section class="mb-6 flex flex-wrap items-center justify-between gap-4 bg-white p-3 rounded-2xl border border-slate-100 shadow-sm">
                 <div class="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
-                    <span class="text-xs font-bold text-slate-400 mr-1 flex-shrink-0"><i class="fa-solid fa-users"></i> 우리 아이 방 :</span>
+                    <span class="text-xs font-bold text-slate-400 mr-1 flex-shrink-0"><i class="fa-solid fa-users"></i> 섬 주민 :</span>
                     <button v-for="childName in childList" :key="childName" 
                             @click="selectChild(childName)"
                             class="px-4 py-2 rounded-full font-black text-xs md:text-sm transition-all duration-300"
@@ -334,7 +412,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             </section>
 
             <!-- 🎁 선택된 아이의 내가 모은 자유 시간 현황 패널 -->
-            <section v-if="currentGoalType === 'A'" class="bg-gradient-to-r from-amber-100 to-yellow-50 border-2 border-amber-200 rounded-3xl p-4 md:p-6 shadow-md mb-6 relative overflow-hidden">
+            <section v-if="currentGoalType === 'A'" class="reward-wallet bg-gradient-to-r from-amber-100 to-yellow-50 border-2 border-amber-200 rounded-3xl p-4 md:p-6 shadow-md mb-6 relative overflow-hidden">
+                <div class="wallet-friend" aria-hidden="true"><span class="villager nook"></span><span>너굴의 보상 상점</span></div>
                 <div class="absolute -right-6 -bottom-6 text-amber-200 opacity-40 text-8xl pointer-events-none">
                     <i class="fa-solid fa-gift"></i>
                 </div>
@@ -342,7 +421,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
                         <h2 class="text-amber-800 font-extrabold text-sm md:text-base flex items-center gap-1.5">
-                            <i class="fa-solid fa-ribbon text-rose-500"></i> [ {{ selectedChild }} ] 의 칭찬 자유 시간 전광판
+                            <i class="fa-solid fa-ribbon text-rose-500"></i> {{ selectedChild }}의 자유 시간 주머니
                         </h2>
                         <div class="text-3xl md:text-4xl font-black text-amber-600 mt-1 kids-title">
                             ⏰ {{ activeChildData.reward_minutes }} 분
@@ -373,7 +452,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 </div>
             </section>
 
-            <section v-if="currentGoalType === 'B'" class="bg-gradient-to-r from-sky-100 to-emerald-50 border-2 border-sky-200 rounded-3xl p-4 md:p-6 shadow-md mb-6 relative overflow-hidden">
+            <section v-if="currentGoalType === 'B'" class="reward-wallet bg-gradient-to-r from-sky-100 to-emerald-50 border-2 border-sky-200 rounded-3xl p-4 md:p-6 shadow-md mb-6 relative overflow-hidden">
+                <div class="wallet-friend" aria-hidden="true"><span class="villager nook"></span><span>너굴의 꿈 저금통</span></div>
                 <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
                         <h2 class="text-sky-800 font-extrabold text-sm md:text-base flex items-center gap-1.5">
@@ -409,8 +489,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 </h3>
                 
                 <div class="space-y-2">
-                    <div v-for="item in allPendingHomeworkTasks" :key="item.child + '-' + item.subject + '-' + item.index" class="flex items-center justify-between bg-white p-3 rounded-2xl border border-amber-100 shadow-sm">
-                        <div class="flex items-center gap-2 text-xs md:text-sm font-semibold text-slate-700">
+                    <div v-for="item in allPendingHomeworkTasks" :key="item.child + '-' + item.subject + '-' + item.index" class="approval-row flex items-center justify-between bg-white p-3 rounded-2xl border border-amber-100 shadow-sm">
+                        <div class="approval-details flex items-center gap-2 text-xs md:text-sm font-semibold text-slate-700">
                             <span class="bg-purple-100 text-purple-800 px-2 py-0.5 rounded-lg text-[10px] font-black">{{ item.child }}</span>
                             <span class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded-lg text-[10px] font-black">{{ item.subject }}</span>
                             <span class="truncate max-w-[150px] md:max-w-none">{{ item.title }}</span>
@@ -430,8 +510,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     📈 미래투자 항목을 완료했어요! 승인을 해주세요!
                 </h3>
                 <div class="space-y-2">
-                    <div v-for="item in allPendingInvestmentTasks" :key="item.child + '-' + item.subject + '-' + item.index" class="flex items-center justify-between bg-white p-3 rounded-2xl border border-sky-100 shadow-sm">
-                        <div class="flex items-center gap-2 text-xs md:text-sm font-semibold text-slate-700">
+                    <div v-for="item in allPendingInvestmentTasks" :key="item.child + '-' + item.subject + '-' + item.index" class="approval-row flex items-center justify-between bg-white p-3 rounded-2xl border border-sky-100 shadow-sm">
+                        <div class="approval-details flex items-center gap-2 text-xs md:text-sm font-semibold text-slate-700">
                             <span class="bg-purple-100 text-purple-800 px-2 py-0.5 rounded-lg text-[10px] font-black">{{ item.child }}</span>
                             <span class="bg-sky-100 text-sky-700 px-2 py-0.5 rounded-lg text-[10px] font-black">{{ item.subject }}</span>
                             <span class="truncate max-w-[150px] md:max-w-none">{{ item.title }}</span>
@@ -452,8 +532,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 </h3>
                 
                 <div class="space-y-2">
-                    <div v-for="item in allPendingRewards" :key="item.child + '-' + item.id" class="flex items-center justify-between bg-white p-3 rounded-2xl border border-rose-100 shadow-sm">
-                        <div class="flex items-center gap-2 text-xs md:text-sm font-semibold text-slate-700">
+                    <div v-for="item in allPendingRewards" :key="item.child + '-' + item.id" class="approval-row flex items-center justify-between bg-white p-3 rounded-2xl border border-rose-100 shadow-sm">
+                        <div class="approval-details flex items-center gap-2 text-xs md:text-sm font-semibold text-slate-700">
                             <span class="bg-purple-100 text-purple-800 px-2 py-0.5 rounded-lg text-[10px] font-black">{{ item.child }}</span>
                             <span class="bg-rose-100 text-rose-600 px-2 py-0.5 rounded-lg text-[10px] font-black">{{ item.minutes }}분</span>
                             <span>{{ item.name }}</span>
@@ -505,7 +585,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 <div class="flex items-center gap-2">
                     <span class="bg-purple-500 text-white p-2 rounded-full"><i class="fa-solid fa-toolbox"></i></span>
                     <div>
-                        <h3 class="font-bold text-purple-900 text-sm md:text-base">엄빠 전용 관리 메뉴</h3>
+                        <h3 class="font-bold text-purple-900 text-sm md:text-base">🏡 엄빠 안내소 · 도전 관리</h3>
                         <p class="text-xs text-purple-600">과목 생성과 숙제 추가, 완료 승인을 조율합니다.</p>
                     </div>
                 </div>
@@ -520,11 +600,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             </section>
 
             <!-- 5. 📚 [ 선택된 아이 ] 의 과목별 숙제 카드 리스트 -->
-            <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div v-for="(tasks, subjName, index) in activeSubjects" :key="subjName" class="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden flex flex-col justify-between">
+            <div class="board-heading"><div><span class="island-eyebrow">MY LITTLE QUESTS</span><h2 class="kids-title">{{ currentGoalType === 'A' ? '📌 오늘의 도전 게시판' : '🌷 나의 꿈 키우기' }}</h2></div><span>하나씩, 차근차근!</span></div>
+            <section v-if="forestTasks.length === 0 && Object.keys(activeSubjects).length === 0" class="forest-empty"><span aria-hidden="true">🏕️</span><h3>새로운 모험을 기다리고 있어요</h3><p>엄빠 안내소에서 {{ currentGoalType === 'A' ? '과목' : '투자 항목' }}을 추가하면, 나만의 도전 게시판이 생겨요.</p></section>
+            <section class="quest-board grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div v-for="(tasks, subjName, index) in activeSubjects" :key="subjName" class="quest-card bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden flex flex-col justify-between">
                     <div class="p-4 border-b flex items-center justify-between" :class="getHeaderStyle(index)">
                         <div class="flex items-center gap-1 font-black text-sm md:text-base">
-                            <span>{{ subjName }}</span>
+                            <span class="subject-sticker" aria-hidden="true">{{ subjectSticker(subjName) }}</span><span>{{ subjName }}</span>
                             <!-- 남은 숙제 개수 -->
                             <span v-if="getPendingCount(tasks) > 0" class="bg-rose-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full ml-1">
                                 {{ getPendingCount(tasks) }}
@@ -535,7 +617,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                         </div>
                         <div class="flex gap-1.5">
                             <!-- 과목 삭제는 엄빠 전용 -->
-                            <button v-if="isAdmin" @click="deleteSubject(subjName)" class="text-slate-400 hover:text-rose-600 p-1 text-xs transition-all" title="과목 삭제">
+                            <button v-if="isAdmin" @click="deleteSubject(subjName)" :aria-label="subjName + ' 과목 삭제'" class="text-slate-400 hover:text-rose-600 p-1 text-xs transition-all" title="과목 삭제">
                                 <i class="fa-solid fa-trash-can"></i>
                             </button>
                             <!-- 숙제 추가는 아이들도 상시 추가 가능! -->
@@ -577,7 +659,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                                 </button>
                                 
                                 <!-- 3. 엄빠 모드: 개별 삭제 -->
-                                <button @click="deleteTask(subjName, taskIdx)" class="text-slate-300 hover:text-rose-500 p-1 text-xs transition-all">
+                            <button @click="deleteTask(subjName, taskIdx)" :aria-label="task.title + ' 삭제'" class="text-slate-300 hover:text-rose-500 p-1 text-xs transition-all">
                                     <i class="fa-solid fa-trash-can"></i>
                                 </button>
                             </div>
@@ -587,14 +669,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             </section>
 
             <!-- 📅 6. 선택된 아이의 최근 보상 사용 기록 -->
-            <section class="mt-6 bg-white border border-slate-100 rounded-3xl p-4 md:p-6 shadow-sm">
+            <section class="travel-journal mt-6 bg-white border border-slate-100 rounded-3xl p-4 md:p-6 shadow-sm">
                 <h3 class="font-extrabold text-slate-700 text-sm md:text-base flex items-center gap-2 mb-3">
                     <i class="fa-solid fa-calendar-day text-amber-500"></i>
-                    📅 [ {{ selectedChild }} ] 의 최근 보상 사용 기록
+                    📔 {{ selectedChild }}의 보상 여행 일지
                 </h3>
                 
                 <div v-if="!activeChildData.used_rewards_today || activeChildData.used_rewards_today.length === 0" class="text-center py-6 text-xs text-slate-400 italic">
-                    최근 사용한 자유 시간이 아직 없어요. 숙제를 열심히 완료하고 쿠폰을 신청해 보세요! 😄
+                    {{ currentGoalType === 'B' ? '아직 보상 기록이 없어요. 작은 실천으로 꿈의 포인트를 모아 보세요! 🌱' : '아직 보상 기록이 없어요. 도전을 완료하고 자유 시간을 모아 보세요! 🌿' }}
                 </div>
                 
                 <div v-else class="relative border-l border-amber-200 ml-3.5 space-y-4">
@@ -605,9 +687,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                         </div>
                         
                         <div class="text-xs text-slate-400 mb-0.5 font-bold">{{ log.time }}</div>
-                        <div class="text-xs md:text-sm font-semibold text-slate-700 flex items-center gap-1.5">
-                            <span class="bg-amber-100 text-amber-800 font-extrabold px-2 py-0.5 rounded-md text-[10px]">{{ log.minutes > 0 ? '+' : '' }}{{ log.minutes }}{{ currentGoalType === 'B' ? 'P' : '분' }}</span>
+                        <div class="journal-row text-xs md:text-sm font-semibold text-slate-700 flex items-center gap-1.5">
+                            <span class="bg-amber-100 text-amber-800 font-extrabold px-2 py-0.5 rounded-md text-[10px]">{{ formatRewardLogAmount(log) }}</span>
                             <span>{{ log.name }}</span>
+                            <button v-if="isAdmin" @click="editRewardLog(log)" class="text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-1 rounded-lg text-[10px] font-bold" title="보상 기록 수정">✏️ 수정</button>
                             <button v-if="isAdmin" @click="deleteRewardLog(log)" class="text-slate-400 hover:text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-100 px-2 py-1 rounded-lg ml-auto text-[10px] font-bold transition-all flex items-center gap-1" title="최근 기록 삭제">
                                 <i class="fa-solid fa-trash-can"></i> 삭제
                             </button>
@@ -615,10 +698,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     </div>
                 </div>
             </section>
+            <footer class="forest-footer"><div class="footer-friends" aria-hidden="true"><span class="villager rabbit"></span><span class="footer-tree">🌳</span><span class="villager bear"></span></div>🌿 <strong>지유와 지안의 스스로 숲</strong><span>오늘의 작은 노력도, 모두 소중해.</span><span class="footer-postmark">MADE WITH LOVE · FOR OUR LITTLE ISLANDERS</span></footer>
         </main>
         </div>
+      </div>
     </div>
-
     <script>
         const { createApp } = Vue;
 
@@ -626,6 +710,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             data() {
                 return {
                     isAdmin: false,          // 기본 화면 모드: 아이들 모드
+                    adminToken: '',
+                    sunsetMode: false,
+                    celebrating: false,
+                    greetingIndex: 0,
+                    guideGreetings: ['어서 와! 오늘은 어떤 멋진 도전을 해볼까?', '작은 일도 스스로 해냈다면, 그건 정말 큰 한 걸음이야!', '조금 어려워도 괜찮아. 잠깐 쉬었다가 다시 해보자!', '너의 속도로 천천히. 나는 늘 네 편이야!', '숙제 하나, 뿌듯함 하나! 오늘의 너를 응원해.'],
                     isAuthenticated: false,
                     showGoalChooser: false,
                     childNames: [],
@@ -652,6 +741,20 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 }
             },
             computed: {
+                islandDate() {
+                    return new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());
+                },
+                forestTasks() { return Object.values(this.activeSubjects).flat(); },
+                finishedTasks() { return this.forestTasks.filter(task => task.completed).length; },
+                approvedTasks() { return this.forestTasks.filter(task => task.completed && task.approved).length; },
+                taskProgress() { return this.forestTasks.length ? Math.round(this.finishedTasks / this.forestTasks.length * 100) : 0; },
+                forestMessage() {
+                    if (!this.forestTasks.length) return '어떤 도전의 씨앗을 심어볼까?';
+                    if (this.approvedTasks === this.forestTasks.length) return '모든 도전 승인 완료! 오늘의 숲이 무럭무럭!';
+                    if (this.taskProgress === 100) return '모두 해냈어! 엄빠의 확인을 기다려요.';
+                    if (this.finishedTasks) return '잘하고 있어! 작은 새싹이 자라는 중이야.';
+                    return '첫 번째 도전, 너라면 할 수 있어!';
+                },
                 // 아이 목록 취합
                 childList() {
                     return Object.keys(this.childrenData);
@@ -728,6 +831,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 }
             },
             mounted() {
+                try { this.sunsetMode = localStorage.getItem('forest-sunset') === 'true'; } catch (error) {}
                 this.fetchChildren();
                 // 5초마다 주기적으로 다른 브라우저의 업데이트 상황 실시간 패치
                 setInterval(() => {
@@ -735,6 +839,30 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 }, 5000);
             },
             methods: {
+                toggleSunset() {
+                    this.sunsetMode = !this.sunsetMode;
+                    try { localStorage.setItem('forest-sunset', String(this.sunsetMode)); } catch (error) {}
+                },
+                nextGreeting() { this.greetingIndex = (this.greetingIndex + 1) % this.guideGreetings.length; },
+                celebrate() {
+                    this.celebrating = true;
+                    setTimeout(() => { this.celebrating = false; }, 2500);
+                },
+                subjectSticker(name) {
+                    if (/수학|계산/.test(name)) return '🧮';
+                    if (/국어|독서|읽기/.test(name)) return '📚';
+                    if (/영어|언어/.test(name)) return '✉️';
+                    if (/예체능|음악|미술/.test(name)) return '🎨';
+                    if (/운동|체육/.test(name)) return '⚽';
+                    return this.currentGoalType === 'B' ? '🌱' : '✏️';
+                },
+                formatRewardLogAmount(log) {
+                    const isPoints = log.unit === 'points' || (!log.unit && log.goal_type === 'B');
+                    const unit = isPoints ? '포인트' : '분';
+                    const amount = Number(log.minutes) || 0;
+                    const signedAmount = log.direction === -1 ? -Math.abs(amount) : amount;
+                    return `${signedAmount > 0 ? '+' : ''}${signedAmount} ${unit}`;
+                },
                 async fetchChildren() {
                     try {
                         const response = await fetch('/api/children');
@@ -774,6 +902,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     this.fetchData();
                 },
                 goHome() {
+                    this.adminToken = '';
                     this.isAuthenticated = false;
                     this.showGoalChooser = false;
                     this.isAdmin = false;
@@ -813,8 +942,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                         body: JSON.stringify({ child: this.selectedChild, request_type: requestType, amount: parseInt(amount, 10) })
                     });
                     const data = await response.json();
-                    if (data.success) Swal.fire('요청 완료', '부모님께 요청 내용을 남겼어요.', 'success');
-                    else Swal.fire('요청 실패', data.message, 'error');
+                    if (data.success) {
+                        await this.fetchData();
+                        Swal.fire('요청 완료', '부모님께 요청 내용을 남겼어요.', 'success');
+                    } else Swal.fire('요청 실패', data.message, 'error');
                 },
                 async approveFutureReward(childName, requestIndex) {
                     const result = await Swal.fire({
@@ -884,7 +1015,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                         this.childrenData = data.children || {};
                         
                         // 첫 로딩 시, 기본 첫 번째 아이를 선택 처리
-                        if (firstLoad && !this.selectedChild && this.childList.length > 0) this.selectedChild = this.childList[0];
+                        if (!this.childrenData[this.selectedChild] && this.childList.length > 0) this.selectedChild = this.childList[0];
                     } catch (error) {
                         console.error("실시간 동기화 에러:", error);
                     }
@@ -902,7 +1033,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                         title: '🔒 엄빠 모드 로그인',
                         text: 'PIN 비밀번호 4자리를 입력하세요.',
                         input: 'password',
-                        inputPlaceholder: '비밀번호(기본: 0000) 입력',
+                        inputPlaceholder: '비밀번호 4자리',
                         inputAttributes: {
                             maxlength: '4',
                             autocapitalize: 'off',
@@ -924,6 +1055,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                         
                         if (result.success) {
                             this.isAdmin = true;
+                            this.adminToken = result.admin_token;
                             this.isAuthenticated = true;
                             this.showGoalChooser = false;
                             this.currentGoalType = 'A';
@@ -1177,11 +1309,66 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                         Swal.fire('조정 실패', result.message, 'error');
                     }
                 },
+                async editRewardLog(log) {
+                    if (!this.isAdmin) return;
+                    if (!this.adminToken) {
+                        await Swal.fire('엄빠 로그인 필요', '처음 화면으로 돌아가 엄빠 모드로 다시 로그인해 주세요.', 'info');
+                        return;
+                    }
+                    const child = this.selectedChild;
+                    const original = { ...log };
+                    const isPoints = log.unit === 'points' || (!log.unit && log.goal_type === 'B');
+                    const unit = isPoints ? '포인트' : '분';
+                    const knownDirection = [1, -1].includes(log.direction) ? log.direction :
+                        (log.unit === 'points' || log.goal_type === 'B' || (log.name || '').startsWith('숙제 승인:') ? 1 : null);
+                    const { value } = await Swal.fire({
+                        title: '✏️ 보상 여행 일지 수정',
+                        html: '<label for="edit-log-name">기록 내용</label><input id="edit-log-name" class="swal2-input" maxlength="200">' +
+                            '<label for="edit-log-amount">수량 (' + unit + ')</label><input id="edit-log-amount" class="swal2-input" type="number" step="1">' +
+                            (knownDirection === null ? '<label for="edit-log-direction">이전 기록의 종류를 골라 주세요</label><select id="edit-log-direction" class="swal2-select"><option value="">선택해 주세요</option><option value="1">보상 적립 / 수동 조정 (음수는 차감)</option><option value="-1">쿠폰 사용 (양수는 사용량)</option></select>' : '') +
+                            '<p class="text-xs mt-3">수량을 바꾸면 현재 잔액에도 차이가 반영돼요. 단위와 날짜는 유지됩니다.</p>',
+                        showCancelButton: true, confirmButtonText: '수정 저장', cancelButtonText: '취소',
+                        didOpen: () => {
+                            document.getElementById('edit-log-name').value = original.name;
+                            document.getElementById('edit-log-amount').value = original.minutes;
+                        },
+                        preConfirm: () => {
+                            const name = document.getElementById('edit-log-name').value.trim();
+                            const raw = document.getElementById('edit-log-amount').value;
+                            const minutes = Number(raw);
+                            const direction = knownDirection ?? Number(document.getElementById('edit-log-direction').value);
+                            if (!name || !raw || !Number.isSafeInteger(minutes) || ![1, -1].includes(direction) || (direction === -1 && minutes < 0)) {
+                                Swal.showValidationMessage('내용, 올바른 정수 수량, 기록 종류를 확인해 주세요.');
+                                return false;
+                            }
+                            return { name, minutes, direction };
+                        }
+                    });
+                    if (!value) return;
+                    try {
+                        const response = await fetch('/api/reward/log/edit', {
+                            method: 'POST', headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ ...value, child, timestamp: original.timestamp,
+                                original_minutes: original.minutes, original_name: original.name,
+                                admin_token: this.adminToken })
+                        });
+                        const result = await response.json();
+                        if (!response.ok || !result.success) {
+                            await Swal.fire('수정하지 못했어요', result.message || result.detail || '입력 내용을 확인해 주세요.', 'error');
+                            return;
+                        }
+                        await this.fetchData();
+                        Swal.fire('수정 완료 🌿', '기록과 보상 잔액에 반영했어요.', 'success');
+                    } catch (error) {
+                        Swal.fire('연결 확인', '저장 결과를 확인하지 못했어요. 새로고침하여 기록을 확인해 주세요.', 'error');
+                    }
+                },
                 // 엄빠 전용 최근 보상 기록 삭제
                 async deleteRewardLog(log) {
+                    if (!this.isAdmin || !this.adminToken) return;
                     const result = await Swal.fire({
                         title: '최근 기록을 삭제할까요?',
-                        text: `${log.minutes > 0 ? '+' : ''}${log.minutes}분 ${log.name}`,
+                        text: `${this.formatRewardLogAmount(log)} ${log.name}`,
                         icon: 'warning',
                         showCancelButton: true,
                         confirmButtonText: '삭제',
@@ -1190,17 +1377,21 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     });
 
                     if (!result.isConfirmed) return;
-                    const response = await fetch('/api/reward/log/delete', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ child: this.selectedChild, timestamp: log.timestamp })
-                    });
-                    const resultData = await response.json();
-                    if (resultData.success) {
-                        await this.fetchData();
-                        Swal.fire('삭제 완료', '최근 보상 기록을 삭제했습니다.', 'success');
-                    } else {
-                        Swal.fire('삭제 실패', resultData.message, 'error');
+                    try {
+                        const response = await fetch('/api/reward/log/delete', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ child: this.selectedChild, timestamp: log.timestamp, admin_token: this.adminToken })
+                        });
+                        const resultData = await response.json();
+                        if (response.ok && resultData.success) {
+                            await this.fetchData();
+                            Swal.fire('삭제 완료', '최근 보상 기록을 삭제했습니다.', 'success');
+                        } else {
+                            Swal.fire('삭제 실패', resultData.message || resultData.detail || '엄빠 모드 로그인 상태를 확인해 주세요.', 'error');
+                        }
+                    } catch (error) {
+                        Swal.fire('연결 확인', '저장 결과를 확인하지 못했어요. 새로고침하여 기록을 확인해 주세요.', 'error');
                     }
                 },
                 // 과목 추가
@@ -1304,8 +1495,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     const result = await response.json();
                     if (result.success) {
                         Swal.fire({
-                            title: '완료 체크 신청 완료! 🌟⏳',
-                            text: '부모님께 승인요청을 보냈습니다. 엄빠가 승인하면 자유 시간이 모입니다!',
+                            title: '도전 하나, 멋지게 해냈어! 🌱',
+                            didOpen: () => this.celebrate(),
+                            text: this.currentGoalType === 'B' ? '엄빠 안내소에 소식을 보냈어요. 승인하면 꿈의 포인트가 쌓여요!' : '엄빠 안내소에 소식을 보냈어요. 승인하면 신나는 자유 시간이 쌓여요!',
                             icon: 'success'
                         });
                         this.fetchData();
@@ -1322,7 +1514,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     if (result.success) {
                         Swal.fire({
                             title: '최종 승인 완료! 👍',
-                            text: `[${childName}] 의 약속한 ${this.currentGoalType === 'B' ? '포인트' : '보상 자유 시간'}이 정상 가산되었습니다.`,
+                            text: `[${childName}] 의 약속한 ${goalType === 'B' ? '포인트' : '보상 자유 시간'}이 정상 가산되었습니다.`,
                             icon: 'success',
                             timer: 2000,
                             showConfirmButton: false
@@ -1577,7 +1769,13 @@ def reject_future_reward(req: FutureRewardActionRequest):
 def verify_pin(req: PinVerifyRequest):
     # 비밀번호는 기본 '1029'로 설정되어 있습니다. (원하는 비밀번호로 커스텀 가능)
     if req.pin == "1029":
-        return {"success": True}
+        now = time.time()
+        for token, expiry in list(ADMIN_SESSIONS.items()):
+            if expiry <= now:
+                del ADMIN_SESSIONS[token]
+        token = secrets.token_urlsafe(32)
+        ADMIN_SESSIONS[token] = now + 8 * 60 * 60
+        return {"success": True, "admin_token": token}
     return {"success": False, "message": "비밀번호가 올바르지 않습니다!"}
 
 @app.post("/api/child/add")
@@ -1624,6 +1822,8 @@ def add_subject(req: SubjectRequest):
     data = load_data()
     child = req.child
     name = req.name.strip()
+    if not name:
+        return {"success": False, "message": "과목명을 입력해 주세요."}
     if child not in data["children"]:
         return {"success": False, "message": "존재하지 않는 아이입니다."}
     subjects = get_subjects(data["children"][child], req.goal_type)
@@ -1654,6 +1854,10 @@ def add_task(req: TaskAddRequest):
     child = req.child
     subject = req.subject
     title = req.title.strip()
+    if not title:
+        return {"success": False, "message": "숙제 내용을 입력해 주세요."}
+    if req.reward_minutes <= 0:
+        return {"success": False, "message": "보상은 1 이상 입력해 주세요."}
     if child not in data["children"]:
         return {"success": False, "message": "존재하지 않는 아이입니다."}
     subjects = get_subjects(data["children"][child], req.goal_type)
@@ -1681,7 +1885,9 @@ def complete_task(req: TaskActionRequest):
     tasks = get_subjects(data["children"][child], req.goal_type)[subject]
     if index < 0 or index >= len(tasks):
         return {"success": False, "message": "인덱스 범위를 초과했습니다."}
-    
+    if tasks[index].get("completed"):
+        return {"success": False, "message": "이미 완료 신청한 숙제입니다."}
+
     tasks[index]["completed"] = True
     tasks[index]["approved"] = False
     save_data(data)
@@ -1704,6 +1910,8 @@ def approve_task(req: TaskActionRequest):
     if task["completed"] and not task["approved"]:
         task["approved"] = True
         reward_minutes = task.get("reward_minutes", 5)
+        if not isinstance(reward_minutes, int) or reward_minutes <= 0:
+            return {"success": False, "message": "숙제 보상 값이 올바르지 않습니다."}
         child_info = data["children"][child]
         if req.goal_type == "B":
             child_info["points"] = child_info.get("points", 0) + reward_minutes
@@ -1715,7 +1923,9 @@ def approve_task(req: TaskActionRequest):
             "time": local_time,
             "minutes": reward_minutes,
             "name": f"숙제 승인: {task['title']}",
-            "unit": "points" if req.goal_type == "B" else "minutes"
+            "direction": 1,
+            "unit": "points" if req.goal_type == "B" else "minutes",
+            "goal_type": req.goal_type
         })
         save_data(data)
         return {"success": True}
@@ -1741,9 +1951,14 @@ def request_reward(req: RewardUseRequest):
     child = req.child
     if child not in data["children"]:
         return {"success": False, "message": "존재하지 않는 아이입니다."}
+    if req.minutes <= 0:
+        return {"success": False, "message": "사용 시간은 1분 이상이어야 합니다."}
+    if not req.name.strip():
+        return {"success": False, "message": "사용할 보상 내용을 입력해 주세요."}
     
     child_info = data["children"][child]
-    total_pending = sum(item["minutes"] for item in child_info["pending_rewards"])
+    pending_rewards = child_info.setdefault("pending_rewards", [])
+    total_pending = sum(item.get("minutes", 0) for item in pending_rewards)
     available_mins = child_info["reward_minutes"] - total_pending
     
     if available_mins < req.minutes:
@@ -1754,7 +1969,7 @@ def request_reward(req: RewardUseRequest):
         "minutes": req.minutes,
         "name": req.name
     }
-    child_info["pending_rewards"].append(new_request)
+    pending_rewards.append(new_request)
     save_data(data)
     return {"success": True}
 
@@ -1785,13 +2000,48 @@ def adjust_reward(req: RewardAdjustRequest):
         "time": local_time,
         "minutes": req.minutes,
         "name": req.reason.strip() or "엄빠 수동 조정",
-        "unit": "points" if req.goal_type == "B" else "minutes"
+        "direction": 1,
+        "unit": "points" if req.goal_type == "B" else "minutes",
+        "goal_type": req.goal_type
     })
     save_data(data)
     return {"success": True, "minutes": req.minutes, "reward_minutes": new_total, "points": new_total if req.goal_type == "B" else child_info.get("points", 0)}
 
+@app.post("/api/reward/log/edit")
+def edit_reward_log(req: RewardLogEditRequest):
+    if ADMIN_SESSIONS.get(req.admin_token, 0) <= time.time():
+        raise HTTPException(status_code=403, detail="엄빠 모드로 다시 로그인해 주세요.")
+    if not req.name.strip() or req.direction not in (1, -1):
+        return {"success": False, "message": "내용과 기록 종류를 확인해 주세요."}
+    data = load_data()
+    child = data["children"].get(req.child)
+    if child is None:
+        return {"success": False, "message": "아이를 찾을 수 없습니다."}
+    log = next((item for item in child.get("used_rewards_today", []) if item.get("timestamp") == req.timestamp), None)
+    if log is None:
+        return {"success": False, "message": "수정할 기록을 찾을 수 없습니다."}
+    if log["minutes"] != req.original_minutes or log["name"] != req.original_name:
+        return {"success": False, "message": "다른 화면에서 기록이 바뀌었어요. 새로고침 후 다시 수정해 주세요."}
+    direction = reward_log_direction(log)
+    if direction is not None and direction != req.direction:
+        return {"success": False, "message": "기록의 보상 종류는 바꿀 수 없습니다."}
+    if req.direction == -1 and req.minutes < 0:
+        return {"success": False, "message": "쿠폰 사용량은 0 이상이어야 합니다."}
+    is_points = log.get("unit") == "points" or (not log.get("unit") and log.get("goal_type") == "B")
+    balance_key = "points" if is_points else "reward_minutes"
+    new_balance = child.get(balance_key, 0) + (req.minutes - log["minutes"]) * req.direction
+    if new_balance < 0:
+        return {"success": False, "message": "수정 후 잔액이 0보다 작아져요. 수량을 확인해 주세요."}
+    child[balance_key] = new_balance
+    log.update(name=req.name.strip(), minutes=req.minutes, direction=req.direction,
+               unit="points" if is_points else "minutes", goal_type="B" if is_points else "A")
+    save_data(data)
+    return {"success": True}
+
 @app.post("/api/reward/log/delete")
 def delete_reward_log(req: RewardLogDeleteRequest):
+    if ADMIN_SESSIONS.get(req.admin_token, 0) <= time.time():
+        raise HTTPException(status_code=403, detail="엄빠 모드로 다시 로그인해 주세요.")
     data = load_data()
     child = req.child
     if child not in data["children"]:
@@ -1835,7 +2085,10 @@ def approve_reward(req: RewardActionRequest):
         "timestamp": time.time(),
         "time": local_time,
         "minutes": request_item["minutes"],
-        "name": request_item["name"]
+        "name": request_item["name"],
+        "direction": -1,
+        "unit": "minutes",
+        "goal_type": "A"
     }
     if "used_rewards_today" not in child_info:
         child_info["used_rewards_today"] = []

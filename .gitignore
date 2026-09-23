@@ -1,1 +1,6 @@
 homework_data.json
+*.json
+homework_data.json.*
+__pycache__/
+*.py[cod]
+.venv/
