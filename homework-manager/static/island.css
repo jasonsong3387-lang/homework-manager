@@ -3,7 +3,7 @@
 :root{--forest:#356b53;--leaf:#558b65;--mint:#e5efda;--paper:#fffcf2;--ink:#414f42;--wood:#8a6140;--gold:#edc36e}
 *{box-sizing:border-box}
 html,body{overflow-x:hidden}
-.forest-world{min-height:100svh;overflow-x:hidden}
+.forest-world{min-height:100svh;overflow-x:clip}
 body{color:var(--ink)!important;background:#f5f4e7!important;background-image:radial-gradient(#94ac7822 1.2px,transparent 1.2px)!important;background-size:18px 18px!important;font-family:'Nunito','Nanum Gothic',sans-serif}
 button,input,select{font:inherit}button{touch-action:manipulation}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #347863!important;outline-offset:4px}button{transition:transform .18s,box-shadow .18s,background .18s!important}button:hover{transform:translateY(-2px)}button:active{transform:translateY(1px)}
 .kids-title,h1,h2,.wood-sign,.board-heading,.forest-guide{font-family:'Jua','Gaegu',sans-serif!important;font-weight:400!important}

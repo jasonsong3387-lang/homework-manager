@@ -253,6 +253,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     </style>
     <link rel="stylesheet" href="/island-assets/island.css?v=3">
     <link rel="stylesheet" href="/island-assets/villagers.css?v=4">
+    <link rel="stylesheet" href="/island-assets/journey.css?v=3">
 </head>
 <body class="min-h-screen pb-12 text-slate-800">
 
@@ -346,12 +347,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     <button v-else @click="switchToKids" class="bg-sky-500 hover:bg-sky-600 active:scale-95 transition-all text-white font-bold text-xs md:text-sm px-3 py-2 rounded-full shadow-md flex items-center gap-1">
                         <i class="fa-solid fa-child"></i> 아이들 모드로
                     </button>
-                    <button v-if="currentGoalType === 'A'" @click="switchGoal('B')" class="bg-sky-100 hover:bg-sky-200 text-sky-700 font-bold text-xs md:text-sm px-3 py-2 rounded-full shadow-sm">
-                        미래투자
-                    </button>
-                    <button v-else @click="switchGoal('A')" class="bg-amber-100 hover:bg-amber-200 text-amber-700 font-bold text-xs md:text-sm px-3 py-2 rounded-full shadow-sm">
-                        숙제방
-                    </button>
                     <button @click="goHome" class="bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs md:text-sm px-3 py-2 rounded-full shadow-sm">
                         처음 화면
                     </button>
@@ -360,7 +355,18 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             </div>
         </header>
 
-        <main class="max-w-4xl mx-auto px-4 mt-4">
+        <nav class="goal-navigation" aria-label="숙제방과 미래투자 이동" @keydown.left.prevent="switchGoal('A')" @keydown.right.prevent="switchGoal('B')">
+            <button class="goal-arrow" @click="switchGoal('A')" :disabled="currentGoalType === 'A'" aria-label="왼쪽 숙제방으로 이동">←</button>
+            <div class="goal-destinations">
+                <button @click="switchGoal('A')" :aria-pressed="currentGoalType === 'A'">🌿 <span>숙제방</span></button>
+                <span class="goal-route" aria-hidden="true">···</span>
+                <button @click="switchGoal('B')" :aria-pressed="currentGoalType === 'B'">🌱 <span>미래투자</span></button>
+            </div>
+            <button class="goal-arrow" @click="switchGoal('B')" :disabled="currentGoalType === 'B'" aria-label="오른쪽 미래투자로 이동">→</button>
+            <span class="sr-only" role="status">{{ currentGoalType === 'A' ? '숙제방, 두 공간 중 첫 번째' : '미래투자, 두 공간 중 두 번째' }}</span>
+        </nav>
+        <Transition :name="goalSlideName" mode="out-in">
+        <main :key="currentGoalType" class="max-w-4xl mx-auto px-4 mt-4">
             <section class="island-hero">
                 <div class="hero-copy"><span class="island-eyebrow">{{ islandDate }} · 나의 작은 성장 여행</span>
                     <h2 class="kids-title">{{ selectedChild.replace(/[^가-힣a-zA-Z0-9 ]/g, '').trim() || '우리 가족' }},<br>오늘도 한 뼘 자라볼까?</h2>
@@ -505,6 +511,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                             <span class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded-lg text-[10px] font-black">{{ item.subject }}</span>
                             <span class="truncate max-w-[150px] md:max-w-none">{{ item.title }}</span>
                             <span class="text-[10px] text-emerald-600 font-extrabold bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded-md flex-shrink-0">+{{ item.reward_minutes }}분</span>
+                            <small class="request-time">요청 {{ formatEventTime(item.requested_at) }}</small>
                         </div>
                         
                         <button @click="approveTask(item.child, item.subject, item.index, item.goal_type)" class="bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-xs px-3 py-1.5 rounded-full active:scale-95 transition-all shadow-sm flex-shrink-0">
@@ -526,6 +533,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                             <span class="bg-sky-100 text-sky-700 px-2 py-0.5 rounded-lg text-[10px] font-black">{{ item.subject }}</span>
                             <span class="truncate max-w-[150px] md:max-w-none">{{ item.title }}</span>
                             <span class="text-[10px] text-sky-600 font-extrabold bg-sky-50 border border-sky-100 px-1.5 py-0.5 rounded-md flex-shrink-0">+{{ item.reward_minutes }}P</span>
+                            <small class="request-time">요청 {{ formatEventTime(item.requested_at) }}</small>
                         </div>
                         <button @click="approveTask(item.child, item.subject, item.index, 'B')" class="bg-sky-500 hover:bg-sky-600 text-white font-extrabold text-xs px-3 py-1.5 rounded-full active:scale-95 transition-all shadow-sm flex-shrink-0">
                             포인트 승인 👍
@@ -547,6 +555,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                             <span class="bg-purple-100 text-purple-800 px-2 py-0.5 rounded-lg text-[10px] font-black">{{ item.child }}</span>
                             <span class="bg-rose-100 text-rose-600 px-2 py-0.5 rounded-lg text-[10px] font-black">{{ item.minutes }}분</span>
                             <span>{{ item.name }}</span>
+                            <small class="request-time">요청 {{ formatEventTime(item.requested_at || item.id) }}</small>
                         </div>
                         
                         <div class="flex items-center gap-2">
@@ -582,7 +591,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                             <span :class="item.status === 'approved' ? 'text-emerald-600' : 'text-amber-600'">{{ item.status === 'approved' ? '지급 완료' : '승인 대기' }}</span>
                         </div>
                         <div class="flex items-center gap-2">
-                            <span class="text-[10px] text-slate-400">{{ item.time }}</span>
+                            <span class="request-time">요청 {{ formatEventTime(item.requested_at, item.time) }}<br v-if="item.status === 'approved'"><template v-if="item.status === 'approved'">승인 {{ formatEventTime(item.approved_at, item.approved_time) }}</template></span>
                             <button v-if="isAdmin && item.status !== 'approved'" @click="approveFutureReward(item.child, item.index)" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-[10px] px-2.5 py-1.5 rounded-full">승인 및 지급</button>
                             <button v-if="isAdmin && item.status !== 'approved'" @click="rejectFutureReward(item.child, item.index)" class="bg-rose-500 hover:bg-rose-600 text-white font-bold text-[10px] px-2.5 py-1.5 rounded-full">거절</button>
                         </div>
@@ -613,7 +622,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             <div class="board-heading"><div><span class="island-eyebrow">MY LITTLE QUESTS</span><h2 class="kids-title">{{ currentGoalType === 'A' ? '📌 오늘의 도전 게시판' : '🌷 나의 꿈 키우기' }}</h2></div><span>하나씩, 차근차근!</span></div>
             <section v-if="forestTasks.length === 0 && Object.keys(activeSubjects).length === 0" class="forest-empty"><span aria-hidden="true">🏕️</span><h3>새로운 모험을 기다리고 있어요</h3><p>엄빠 안내소에서 {{ currentGoalType === 'A' ? '과목' : '투자 항목' }}을 추가하면, 나만의 도전 게시판이 생겨요.</p></section>
             <section class="quest-board grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div v-for="(tasks, subjName, index) in activeSubjects" :key="subjName" class="quest-card bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden flex flex-col justify-between">
+                <div v-for="(tasks, subjName, index) in boardSubjects" :key="subjName" class="quest-card bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden flex flex-col justify-between">
                     <div class="p-4 border-b flex items-center justify-between" :class="getHeaderStyle(index)">
                         <div class="flex items-center gap-1 font-black text-sm md:text-base">
                             <span class="subject-sticker" aria-hidden="true">{{ subjectSticker(subjName) }}</span><span>{{ subjName }}</span>
@@ -640,9 +649,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     <!-- 숙제 리스트 바디 -->
                     <div class="p-4 space-y-2 flex-grow">
                         <p v-if="tasks.length === 0" class="text-xs text-slate-400 italic py-4 text-center">
-                            등록된 숙제가 없어요. 우측의 [+ 숙제 추가] 버튼을 눌러보세요! 😊
+                            {{ activeSubjects[subjName].length ? '모든 도전이 승인됐어요! 보상 여행 일지에서 추억을 확인해요. 🌿' : '등록된 도전이 없어요. 위의 [+ 숙제 추가] 버튼을 눌러보세요! 😊' }}
                         </p>
-                        <div v-else v-for="(task, taskIdx) in tasks" :key="taskIdx" class="flex items-center justify-between p-2 hover:bg-slate-50 rounded-2xl transition-all">
+                        <div v-else v-for="task in tasks" :key="task.sourceIndex" class="quest-task flex items-center justify-between p-2 hover:bg-slate-50 rounded-2xl transition-all">
                             <div class="flex items-center gap-2 max-w-[70%]">
                                 <i v-if="task.completed && task.approved" class="fa-solid fa-circle-check text-emerald-500"></i>
                                 <i v-else-if="task.completed && !task.approved" class="fa-solid fa-hourglass-half text-amber-500 animate-spin"></i>
@@ -651,12 +660,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                                 <span class="text-xs md:text-sm break-all font-semibold" :class="getTaskTextClass(task)">
                                     {{ task.title }}
                                     <span class="text-[9px] text-emerald-600 font-extrabold bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded-md ml-1">+{{ task.reward_minutes }}{{ currentGoalType === 'B' ? 'P' : '분' }}</span>
+                                    <small v-if="task.completed" class="task-request-time">요청 {{ formatEventTime(task.requested_at) }}</small>
                                 </span>
                             </div>
                             
                             <div class="flex items-center gap-1">
                                 <!-- 1. 완료 신청 체크 -->
-                                <button v-if="!task.completed" @click="completeTask(subjName, taskIdx)" class="bg-amber-400 hover:bg-amber-500 text-slate-800 font-extrabold text-[11px] px-2.5 py-1 rounded-full shadow-sm active:scale-95 transition-all">
+                                <button v-if="!task.completed" @click="completeTask(subjName, task.sourceIndex)" class="bg-amber-400 hover:bg-amber-500 text-slate-800 font-extrabold text-[11px] px-2.5 py-1 rounded-full shadow-sm active:scale-95 transition-all">
                                     완료 🌟
                                 </button>
                                 <span v-if="!isAdmin && task.completed && !task.approved" class="text-[10px] text-amber-600 font-bold bg-amber-50 border border-amber-100 px-2 py-0.5 rounded-full">
@@ -664,12 +674,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                                 </span>
                                 
                                 <!-- 2. 엄빠 모드: 완료 최종 승인 -->
-                                <button v-if="isAdmin && task.completed && !task.approved" @click="approveTask(selectedChild, subjName, taskIdx)" class="bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-[11px] px-2.5 py-1 rounded-full shadow-sm active:scale-95 transition-all">
+                                <button v-if="isAdmin && task.completed && !task.approved" @click="approveTask(selectedChild, subjName, task.sourceIndex)" class="bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-[11px] px-2.5 py-1 rounded-full shadow-sm active:scale-95 transition-all">
                                     승인 👍
                                 </button>
                                 
                                 <!-- 3. 엄빠 모드: 개별 삭제 -->
-                            <button @click="deleteTask(subjName, taskIdx)" :aria-label="task.title + ' 삭제'" class="text-slate-300 hover:text-rose-500 p-1 text-xs transition-all">
+                            <button @click="deleteTask(subjName, task.sourceIndex)" :aria-label="task.title + ' 삭제'" class="text-slate-300 hover:text-rose-500 p-1 text-xs transition-all">
                                     <i class="fa-solid fa-trash-can"></i>
                                 </button>
                             </div>
@@ -685,18 +695,25 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     📔 {{ selectedChild }}의 보상 여행 일지
                 </h3>
                 
-                <div v-if="!activeChildData.used_rewards_today || activeChildData.used_rewards_today.length === 0" class="text-center py-6 text-xs text-slate-400 italic">
-                    {{ currentGoalType === 'B' ? '아직 보상 기록이 없어요. 작은 실천으로 꿈의 포인트를 모아 보세요! 🌱' : '아직 보상 기록이 없어요. 도전을 완료하고 자유 시간을 모아 보세요! 🌿' }}
-                </div>
-                
-                <div v-else class="relative border-l border-amber-200 ml-3.5 space-y-4">
-                    <div v-for="log in activeChildData.used_rewards_today" :key="log.timestamp" class="relative pl-6">
+                <p class="journal-caption">최근 7일의 추억을 먼저 보여드려요. 오래된 기록도 모두 보관되어 있어요.</p>
+                <section v-for="group in journalGroups" :key="group.key" class="journal-group">
+                    <h4 v-if="group.key === 'recent'" class="journal-period">최근 7일 <span>{{ group.total }}건</span></h4>
+                    <button v-else class="journal-month-toggle" @click="toggleJournalMonth(group.key)" :aria-expanded="!!journalMonthLimits[group.key]" :aria-controls="'journal-' + group.key">
+                        <span>📆 {{ group.label }} <small>{{ group.total }}건</small></span><span aria-hidden="true">{{ journalMonthLimits[group.key] ? '−' : '+' }}</span>
+                    </button>
+                    <div v-if="group.key === 'recent' || journalMonthLimits[group.key]" :id="'journal-' + group.key">
+                    <p v-if="group.logs.length === 0" class="journal-empty">최근 7일 동안의 기록이 없어요. 새로운 도전으로 추억을 만들어 볼까요? 🌱</p>
+                    <div v-else class="relative border-l border-amber-200 ml-3.5 space-y-4">
+                    <div v-for="log in group.logs" :key="log.journalKey" class="relative pl-6">
                         <!-- 타임라인 아이콘 지점 -->
                         <div class="absolute -left-2 top-1.5 w-4.5 h-4.5 rounded-full bg-amber-400 border-2 border-white flex items-center justify-center">
                             <i class="fa-solid fa-check text-[7px] text-white"></i>
                         </div>
                         
-                        <div class="text-xs text-slate-400 mb-0.5 font-bold">{{ log.time }}</div>
+                        <div class="journal-event-times">
+                            <template v-if="isApprovalLog(log)"><span>요청 <time>{{ formatEventTime(log.requested_at) }}</time></span><span>승인 <time>{{ formatEventTime(log.approved_at || log.timestamp, log.time) }}</time></span></template>
+                            <span v-else>기록 <time>{{ formatEventTime(log.timestamp, log.time) }}</time></span>
+                        </div>
                         <div class="journal-row text-xs md:text-sm font-semibold text-slate-700 flex items-center gap-1.5">
                             <span class="bg-amber-100 text-amber-800 font-extrabold px-2 py-0.5 rounded-md text-[10px]">{{ formatRewardLogAmount(log) }}</span>
                             <span>{{ log.name }}</span>
@@ -706,10 +723,17 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                             </button>
                         </div>
                     </div>
+                    </div>
+                    <button v-if="group.logs.length < group.total" class="journal-more" @click="journalMonthLimits[group.key] += 20">이 달의 기록 더보기 · {{ group.total - group.logs.length }}건 남음</button>
+                    </div>
+                </section>
+                <div v-if="olderJournalCount" class="journal-archive-footer">
+                    <button class="journal-more" @click="showJournalArchive = !showJournalArchive" :aria-expanded="showJournalArchive">{{ showJournalArchive ? '이전 기록 접기 ↑' : '이전 기록 더보기 ↓' }} <span>{{ olderJournalCount }}건</span></button>
                 </div>
             </section>
             <footer class="forest-footer"><div class="footer-friends" aria-hidden="true"><span class="villager lolly"></span><span class="footer-tree">🌳</span><span class="villager raymond"></span></div>🌿 <strong>지유와 지안의 스스로 숲</strong><span>오늘의 작은 노력도, 모두 소중해.</span><span class="footer-postmark">MADE WITH LOVE · FOR OUR LITTLE ISLANDERS</span></footer>
         </main>
+        </Transition>
         </div>
       </div>
     </div>
@@ -735,6 +759,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     childNames: [],
                     loginPin: '',
                     currentGoalType: 'A',
+                    goalSlideName: 'goal-next',
+                    journalNow: Date.now(),
+                    showJournalArchive: false,
+                    journalMonthLimits: {},
                     selectedChild: '',       // 선택된 아이 이름
                     childrenData: {},        // 전체 아이들의 데이터 컨테이너
                     headerColors: [
@@ -782,6 +810,40 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 activeSubjects() {
                     return this.currentGoalType === 'B' ? (this.activeChildData.subjects_b || {}) : (this.activeChildData.subjects_a || {});
                 },
+                boardSubjects() {
+                    // Keep the original index for API actions when approved rows are hidden.
+                    return Object.fromEntries(Object.entries(this.activeSubjects).map(([name, tasks]) => [name,
+                        tasks.map((task, sourceIndex) => ({ ...task, sourceIndex })).filter(task => !task.approved)
+                    ]));
+                },
+                journalBuckets() {
+                    const today = new Date(this.journalNow + 9 * 3600000);
+                    const start = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 6) - 9 * 3600000;
+                    const recent = [], months = {};
+                    const logs = (this.activeChildData.used_rewards_today || []).map((log, index) => ({ ...log,
+                        journalKey: `${log.timestamp || 'legacy'}-${index}`, journalDate: this.eventDate(log.approved_at || log.timestamp, log.time)
+                    })).sort((a, b) => (b.journalDate?.getTime() || 0) - (a.journalDate?.getTime() || 0));
+                    for (const log of logs) {
+                        if (log.journalDate && log.journalDate.getTime() >= start) { recent.push(log); continue; }
+                        const date = log.journalDate && new Date(log.journalDate.getTime() + 9 * 3600000);
+                        const key = date ? `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}` : 'unknown';
+                        (months[key] ||= []).push(log);
+                    }
+                    return { recent, months };
+                },
+                olderJournalCount() { return Object.values(this.journalBuckets.months).reduce((sum, logs) => sum + logs.length, 0); },
+                journalGroups() {
+                    const groups = [{ key: 'recent', logs: this.journalBuckets.recent, total: this.journalBuckets.recent.length }];
+                    if (this.showJournalArchive) {
+                        const keys = Object.keys(this.journalBuckets.months).sort((a, b) => a === 'unknown' ? 1 : b === 'unknown' ? -1 : b.localeCompare(a));
+                        for (const key of keys) {
+                            const logs = this.journalBuckets.months[key];
+                            groups.push({ key, label: key === 'unknown' ? '날짜를 알 수 없는 기록' : `${key.slice(0, 4)}년 ${Number(key.slice(5))}월`,
+                                total: logs.length, logs: logs.slice(0, this.journalMonthLimits[key] || 0) });
+                        }
+                    }
+                    return groups;
+                },
                 pointGoal() {
                     const goal = Number(this.activeChildData.point_goal);
                     return Number.isFinite(goal) && goal > 0 ? goal : 159000;
@@ -805,7 +867,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                             for (const [subjName, tasks] of Object.entries(subjects)) {
                                 tasks.forEach((task, idx) => {
                                     if (task.completed && !task.approved) {
-                                        list.push({ child: childName, subject: subjName, index: idx, title: task.title, reward_minutes: task.reward_minutes || 5, goal_type: goalType });
+                                        list.push({ child: childName, subject: subjName, index: idx, title: task.title, reward_minutes: task.reward_minutes || 5, goal_type: goalType, requested_at: task.requested_at });
                                     }
                                 });
                             }
@@ -827,6 +889,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                             list.push({
                                 child: childName,
                                 id: item.id,
+                                requested_at: item.requested_at,
                                 minutes: item.minutes,
                                 name: item.name
                             });
@@ -845,6 +908,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                                 points: request.points || 0,
                                 amount: request.amount || 0,
                                 time: request.time || '시간 미상',
+                                requested_at: request.requested_at,
+                                approved_at: request.approved_at,
+                                approved_time: request.approved_time,
                                 status: request.status || 'pending'
                             });
                         });
@@ -853,7 +919,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 }
             },
             watch: {
-                selectedChild() { this.resetVillagerGreeting(); },
+                selectedChild() { this.resetVillagerGreeting(); this.resetJournal(); },
+                currentGoalType() { this.resetVillagerGreeting(); this.resetJournal(); },
                 isAuthenticated(value) { if (!value) this.resetVillagerGreeting(); }
             },
             beforeUnmount() { this.resetVillagerGreeting(); },
@@ -866,6 +933,30 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 }, 5000);
             },
             methods: {
+                eventDate(timestamp, legacyTime) {
+                    const seconds = Number(timestamp);
+                    if (Number.isFinite(seconds) && seconds > 0) {
+                        const date = new Date(seconds * 1000);
+                        if (!Number.isNaN(date.getTime())) return date;
+                    }
+                    // Legacy display times have no timezone. Keep their recorded wall time in Korea.
+                    if (typeof legacyTime === 'string' && /^[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}/.test(legacyTime)) {
+                        const normalized = legacyTime.replace(' ', 'T');
+                        const date = new Date(/[zZ]|[+-][0-9]{2}:?[0-9]{2}$/.test(normalized) ? normalized : normalized + '+09:00');
+                        if (!Number.isNaN(date.getTime())) return date;
+                    }
+                    return null;
+                },
+                formatEventTime(timestamp, legacyTime) {
+                    const date = this.eventDate(timestamp, legacyTime);
+                    if (!date) return '기록 없음';
+                    return new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(date);
+                },
+                isApprovalLog(log) {
+                    return !!log.approved_at || Object.hasOwn(log, 'requested_at') || (log.name || '').startsWith('숙제 승인:') || log.direction === -1;
+                },
+                resetJournal() { this.showJournalArchive = false; this.journalMonthLimits = {}; this.journalNow = Date.now(); },
+                toggleJournalMonth(key) { this.journalMonthLimits[key] = this.journalMonthLimits[key] ? 0 : 20; },
                 villagerFor(childName) {
                     if ((childName || '').includes('지안')) return { key: 'raymond', name: '잭슨', greetings: ['지안아, 오늘도 멋지게 해보자!', '차근차근, 너라면 할 수 있어!', '훌륭해! 오늘도 한 뼘 성장했네.'] };
                     return { key: 'lolly', name: '사이다', greetings: ['지유야, 만나서 반가워! 퐁퐁♪', '작은 도전도 정말 멋져!', '너의 꿈을 함께 응원할게!'] };
@@ -942,8 +1033,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     this.fetchData(true);
                 },
                 switchGoal(goalType) {
+                    if (goalType === this.currentGoalType) return;
+                    this.goalSlideName = goalType === 'B' ? 'goal-next' : 'goal-previous';
                     this.currentGoalType = goalType;
-                    this.fetchData();
+                    window.scrollTo({ top: 0, behavior: 'instant' });
+                    this.fetchData(false);
                 },
                 goHome() {
                     this.adminToken = '';
@@ -1057,6 +1151,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                         const response = await fetch(`/api/data?t=${Date.now()}${scope}`, { cache: 'no-store' });
                         const data = await response.json();
                         this.childrenData = data.children || {};
+                        this.journalNow = Date.now();
                         
                         // 첫 로딩 시, 기본 첫 번째 아이를 선택 처리
                         if (!this.childrenData[this.selectedChild] && this.childList.length > 0) this.selectedChild = this.childList[0];
@@ -1770,11 +1865,13 @@ def request_future_reward(req: FutureRewardRequest):
         return {"success": False, "message": "포인트를 모은 뒤 요청해 주세요."}
     if req.amount <= 0:
         return {"success": False, "message": "요청 금액은 1원 이상이어야 합니다."}
+    requested_at = time.time()
     child.setdefault("future_reward_requests", []).append({
         "type": req.request_type,
         "amount": req.amount,
         "points": child.get("points", 0),
-        "time": time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(time.time()))
+        "time": time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(requested_at)),
+        "requested_at": requested_at
     })
     save_data(data)
     return {"success": True}
@@ -1791,8 +1888,19 @@ def approve_future_reward(req: FutureRewardActionRequest):
     request = requests[req.index]
     if request.get("status") == "approved":
         return {"success": False, "message": "이미 지급 완료된 요청입니다."}
-    request["status"] = "approved"
-    request["approved_time"] = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(time.time()))
+    approved_at = time.time()
+    child.setdefault("used_rewards_today", []).insert(0, {
+        "timestamp": approved_at,
+        "time": time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(approved_at)),
+        "requested_at": request.get("requested_at"),
+        "approved_at": approved_at,
+        "minutes": request.get("points", 0),
+        "name": f"미래투자 {request.get('type', '보상')} 승인",
+        "direction": 1,
+        "unit": "points",
+        "goal_type": "B"
+    })
+    child["future_reward_requests"].pop(req.index)
     save_data(data)
     return {"success": True}
 
@@ -1934,6 +2042,7 @@ def complete_task(req: TaskActionRequest):
 
     tasks[index]["completed"] = True
     tasks[index]["approved"] = False
+    tasks[index]["requested_at"] = time.time()
     save_data(data)
     return {"success": True}
 
@@ -1952,19 +2061,23 @@ def approve_task(req: TaskActionRequest):
     
     task = tasks[index]
     if task["completed"] and not task["approved"]:
-        task["approved"] = True
         reward_minutes = task.get("reward_minutes", 5)
         if not isinstance(reward_minutes, int) or reward_minutes <= 0:
             return {"success": False, "message": "숙제 보상 값이 올바르지 않습니다."}
+        approved_at = time.time()
+        task["approved"] = True
+        task["approved_at"] = approved_at
         child_info = data["children"][child]
         if req.goal_type == "B":
             child_info["points"] = child_info.get("points", 0) + reward_minutes
         else:
             child_info["reward_minutes"] += reward_minutes
-        local_time = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(time.time()))
+        local_time = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(approved_at))
         child_info.setdefault("used_rewards_today", []).insert(0, {
-            "timestamp": time.time(),
+            "timestamp": approved_at,
             "time": local_time,
+            "requested_at": task.get("requested_at"),
+            "approved_at": approved_at,
             "minutes": reward_minutes,
             "name": f"숙제 승인: {task['title']}",
             "direction": 1,
@@ -2013,6 +2126,7 @@ def request_reward(req: RewardUseRequest):
         "minutes": req.minutes,
         "name": req.name
     }
+    new_request["requested_at"] = new_request["id"]
     pending_rewards.append(new_request)
     save_data(data)
     return {"success": True}
@@ -2124,10 +2238,13 @@ def approve_reward(req: RewardActionRequest):
     child_info["reward_minutes"] -= request_item["minutes"]
     
     # [새 기능] Daily(오늘의 사용 목록) 기록 리스트에 데이터 주입
-    local_time = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(time.time()))
+    approved_at = time.time()
+    local_time = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(approved_at))
     log_item = {
-        "timestamp": time.time(),
+        "timestamp": approved_at,
         "time": local_time,
+        "requested_at": request_item.get("requested_at", request_item["id"]),
+        "approved_at": approved_at,
         "minutes": request_item["minutes"],
         "name": request_item["name"],
         "direction": -1,
