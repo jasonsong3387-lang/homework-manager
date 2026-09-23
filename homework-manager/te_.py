@@ -252,7 +252,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         [v-cloak] { display: none; }
     </style>
     <link rel="stylesheet" href="/island-assets/island.css?v=3">
-    <link rel="stylesheet" href="/island-assets/villagers.css?v=2">
+    <link rel="stylesheet" href="/island-assets/villagers.css?v=4">
 </head>
 <body class="min-h-screen pb-12 text-slate-800">
 
@@ -283,8 +283,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     <button v-for="childName in childNames" :key="childName" @click="selectedChild = childName"
                             class="resident-button p-4 rounded-2xl font-black text-sm transition-all" :aria-pressed="selectedChild === childName"
                             :class="selectedChild === childName ? 'bg-amber-400 text-slate-800 shadow-md scale-105' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'">
-                        <span class="resident-avatar villager" :class="childName.includes('지유') ? 'rabbit' : 'bear'" aria-hidden="true"></span>
-                        {{ childName }}<small>{{ selectedChild === childName ? '✓ 이 이름으로 여행할게요' : '나의 주민 여권 고르기' }}</small>
+                        <span class="resident-avatar villager" :class="villagerFor(childName).key" aria-hidden="true"></span>
+                        {{ childName }}<span class="resident-friend-name">{{ villagerFor(childName).name }}{{ villagerFor(childName).key === 'raymond' ? '과' : '와' }} 함께</span><small>{{ selectedChild === childName ? '✓ 이 이름으로 여행할게요' : '나의 주민 여권 고르기' }}</small>
                     </button>
                     <button @click="switchToAdmin" class="col-span-2 p-4 rounded-2xl font-black text-sm bg-purple-100 text-purple-700 hover:bg-purple-200 transition-all">
                         🏡 엄빠 안내소 · 부모님 로그인
@@ -368,7 +368,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     <span class="hero-ticket">🍃 서두르지 않아도 괜찮아. 하나씩 해보자!</span>
                 </div>
                 <div class="hero-stamp" aria-hidden="true">우리들의<br><strong>작은 섬</strong><br>🌴</div>
-                <div class="hero-villager" aria-hidden="true"><span class="villager" :class="selectedChild.includes('지유') ? 'rabbit' : 'bear'"></span><span class="villager-name">{{ selectedChild.includes('지유') ? '지유의 토끼 친구' : '지안의 곰돌이 친구' }}</span></div>
+                <button class="hero-villager" :class="{ 'friend-reacting': villagerReacting }" @click="greetVillager" :aria-label="activeVillager.name + '에게 인사하기'">
+                    <span class="villager-speech" v-if="villagerReacting" role="status">{{ villagerGreeting }}</span>
+                    <span class="villager-motion" :key="selectedChild + '-' + villagerReactionId" aria-hidden="true"><span class="villager" :class="activeVillager.key"></span></span>
+                    <span v-if="villagerReacting" class="friend-hearts" :key="villagerReactionId" aria-hidden="true"><i>♡</i><i>✦</i><i>♪</i></span>
+                    <span class="villager-name">{{ activeVillager.name }} · 나의 섬 친구</span><span class="hero-villager-hint">톡 눌러 인사해요</span>
+                </button>
             </section>
             <section class="villager-message" aria-label="섬 친구의 응원">
                 <button class="guide-character" @click="nextGreeting" aria-label="여울에게 다음 응원 듣기"><span class="villager isabelle" aria-hidden="true"></span><span class="tap-spark" aria-hidden="true">✦</span></button>
@@ -460,16 +465,21 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                             <i class="fa-solid fa-rocket text-sky-500"></i> 내 미래투자 포인트
                         </h2>
                         <div class="text-3xl md:text-4xl font-black text-sky-600 mt-1 kids-title">
-                            ⭐ {{ activeChildData.points || 0 }} P
+                            ⭐ {{ currentPoints.toLocaleString() }} P
                         </div>
-                        <p class="text-xs text-slate-500 mt-1">최종 목표 {{ (activeChildData.point_goal || 159000).toLocaleString() }} P</p>
+                        <p class="text-xs text-slate-500 mt-1">최종 목표 {{ pointGoal.toLocaleString() }} 포인트</p>
                     </div>
                     <div class="w-full md:w-1/2">
                         <div class="flex justify-between text-xs font-bold text-slate-500 mb-1">
                             <span>목표 달성률</span><span>{{ pointProgress }}%</span>
                         </div>
-                        <div class="h-4 bg-white rounded-full overflow-hidden border border-sky-200">
+                        <div class="h-4 bg-white rounded-full overflow-hidden border border-sky-200" role="progressbar" :aria-valuenow="pointProgress" aria-valuemin="0" aria-valuemax="100" aria-label="미래투자 목표 달성률">
                             <div class="h-full bg-sky-500 transition-all" :style="{ width: pointProgress + '%' }"></div>
+                        </div>
+                        <div class="goal-remaining" :class="{ 'goal-reached': remainingPoints === 0 }" role="status" aria-live="polite" aria-atomic="true">
+                            <span class="goal-remaining-icon" aria-hidden="true">{{ remainingPoints === 0 ? '🎉' : '🌱' }}</span>
+                            <div><span class="goal-remaining-label">{{ remainingPoints === 0 ? '목표를 달성했어요!' : '목표까지 남은 포인트' }}</span><strong>{{ remainingPoints.toLocaleString() }}<small> 포인트</small></strong></div>
+                            <span v-if="remainingPoints === 0" class="goal-complete-stamp">참 잘했어요!</span>
                         </div>
                         <p class="text-xs text-slate-500 mt-2">나중에 현금이나 주식으로 바꿔 달라고 요청할 수 있어요.</p>
                         <div class="flex flex-wrap gap-2 mt-3">
@@ -698,7 +708,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     </div>
                 </div>
             </section>
-            <footer class="forest-footer"><div class="footer-friends" aria-hidden="true"><span class="villager rabbit"></span><span class="footer-tree">🌳</span><span class="villager bear"></span></div>🌿 <strong>지유와 지안의 스스로 숲</strong><span>오늘의 작은 노력도, 모두 소중해.</span><span class="footer-postmark">MADE WITH LOVE · FOR OUR LITTLE ISLANDERS</span></footer>
+            <footer class="forest-footer"><div class="footer-friends" aria-hidden="true"><span class="villager lolly"></span><span class="footer-tree">🌳</span><span class="villager raymond"></span></div>🌿 <strong>지유와 지안의 스스로 숲</strong><span>오늘의 작은 노력도, 모두 소중해.</span><span class="footer-postmark">MADE WITH LOVE · FOR OUR LITTLE ISLANDERS</span></footer>
         </main>
         </div>
       </div>
@@ -713,6 +723,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     adminToken: '',
                     sunsetMode: false,
                     celebrating: false,
+                    villagerReacting: false,
+                    villagerGreeting: '',
+                    villagerGreetingIndex: 0,
+                    villagerReactionId: 0,
+                    villagerReactionTimer: null,
                     greetingIndex: 0,
                     guideGreetings: ['어서 와! 오늘은 어떤 멋진 도전을 해볼까?', '작은 일도 스스로 해냈다면, 그건 정말 큰 한 걸음이야!', '조금 어려워도 괜찮아. 잠깐 쉬었다가 다시 해보자!', '너의 속도로 천천히. 나는 늘 네 편이야!', '숙제 하나, 뿌듯함 하나! 오늘의 너를 응원해.'],
                     isAuthenticated: false,
@@ -741,6 +756,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 }
             },
             computed: {
+                activeVillager() { return this.villagerFor(this.selectedChild); },
                 islandDate() {
                     return new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());
                 },
@@ -766,10 +782,16 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 activeSubjects() {
                     return this.currentGoalType === 'B' ? (this.activeChildData.subjects_b || {}) : (this.activeChildData.subjects_a || {});
                 },
-                pointProgress() {
-                    const goal = this.activeChildData.point_goal || 159000;
-                    return Math.min(100, Math.round(((this.activeChildData.points || 0) / goal) * 100));
+                pointGoal() {
+                    const goal = Number(this.activeChildData.point_goal);
+                    return Number.isFinite(goal) && goal > 0 ? goal : 159000;
                 },
+                currentPoints() {
+                    const points = Number(this.activeChildData.points);
+                    return Number.isFinite(points) ? Math.max(0, points) : 0;
+                },
+                remainingPoints() { return Math.max(0, this.pointGoal - this.currentPoints); },
+                pointProgress() { return Math.min(100, Math.round(this.currentPoints / this.pointGoal * 100)); },
                 // 해당 아이의 승인 대기 중인 사용 요청들의 분 합계
                 totalPendingMinutes() {
                     return (this.activeChildData.pending_rewards || []).reduce((sum, item) => sum + item.minutes, 0);
@@ -830,6 +852,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     return list;
                 }
             },
+            watch: {
+                selectedChild() { this.resetVillagerGreeting(); },
+                isAuthenticated(value) { if (!value) this.resetVillagerGreeting(); }
+            },
+            beforeUnmount() { this.resetVillagerGreeting(); },
             mounted() {
                 try { this.sunsetMode = localStorage.getItem('forest-sunset') === 'true'; } catch (error) {}
                 this.fetchChildren();
@@ -839,6 +866,23 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 }, 5000);
             },
             methods: {
+                villagerFor(childName) {
+                    if ((childName || '').includes('지안')) return { key: 'raymond', name: '잭슨', greetings: ['지안아, 오늘도 멋지게 해보자!', '차근차근, 너라면 할 수 있어!', '훌륭해! 오늘도 한 뼘 성장했네.'] };
+                    return { key: 'lolly', name: '사이다', greetings: ['지유야, 만나서 반가워! 퐁퐁♪', '작은 도전도 정말 멋져!', '너의 꿈을 함께 응원할게!'] };
+                },
+                resetVillagerGreeting() {
+                    clearTimeout(this.villagerReactionTimer);
+                    this.villagerReacting = false;
+                    this.villagerGreetingIndex = 0;
+                },
+                greetVillager() {
+                    clearTimeout(this.villagerReactionTimer);
+                    const greetings = this.activeVillager.greetings;
+                    this.villagerGreeting = greetings[this.villagerGreetingIndex++ % greetings.length];
+                    this.villagerReactionId++;
+                    this.villagerReacting = true;
+                    this.villagerReactionTimer = setTimeout(() => { this.villagerReacting = false; }, 2600);
+                },
                 toggleSunset() {
                     this.sunsetMode = !this.sunsetMode;
                     try { localStorage.setItem('forest-sunset', String(this.sunsetMode)); } catch (error) {}
