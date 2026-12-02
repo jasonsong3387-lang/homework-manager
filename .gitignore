@@ -4,3 +4,4 @@ homework_data.json.*
 __pycache__/
 *.py[cod]
 .venv/
+.parent-push.sqlite3*

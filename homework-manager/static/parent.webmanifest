@@ -1,0 +1,15 @@
+{
+    "id": "/",
+    "name": "스스로 숲",
+    "short_name": "스스로 숲",
+    "lang": "ko",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "background_color": "#f5f4e7",
+    "theme_color": "#4b896e",
+    "icons": [
+        {"src": "/island-assets/parent-icon.png", "sizes": "192x192", "type": "image/png"},
+        {"src": "/island-assets/parent-icon-large.png", "sizes": "512x512", "type": "image/png"}
+    ]
+}

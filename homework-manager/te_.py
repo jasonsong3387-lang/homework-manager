@@ -6,9 +6,10 @@ import secrets
 from copy import deepcopy
 from pathlib import Path
 from pydantic import BaseModel, Field
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
+import parent_push
 
 # 기존 실행 폴더의 데이터 파일을 그대로 사용합니다.
 # 업데이트 시 실사용 데이터의 위치를 변경하거나 이동하지 않습니다.
@@ -132,6 +133,7 @@ def save_data(data):
             json.dump(data, f, ensure_ascii=False, indent=4)
     except Exception as e:
         print(f"데이터 저장 실패: {e}")
+        return False
 
 def get_subjects(child_data, goal_type):
     key = "subjects_b" if goal_type == "B" else "subjects_a"
@@ -205,6 +207,21 @@ class RewardLogEditRequest(BaseModel):
 
 ADMIN_SESSIONS = {}
 
+
+class ParentPushDeviceRequest(BaseModel):
+    admin_token: str
+    subscription: parent_push.Subscription
+
+
+class ParentPushRemoveRequest(BaseModel):
+    admin_token: str
+    endpoint: str = Field(max_length=2048)
+
+
+def require_parent_session(token):
+    if ADMIN_SESSIONS.get(token, 0) <= time.time():
+        raise HTTPException(status_code=403, detail="엄빠 모드로 다시 로그인해 주세요.")
+
 def reward_log_direction(log):
     if log.get("direction") in (1, -1):
         return log["direction"]
@@ -227,6 +244,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#4b896e">
+    <link rel="manifest" href="/island-assets/parent.webmanifest">
+    <link rel="apple-touch-icon" href="/island-assets/parent-icon.png">
     <title>🌿 지유 & 지안의 스스로 숲</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -288,7 +307,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                         {{ childName }}<span class="resident-friend-name">{{ villagerFor(childName).name }}{{ villagerFor(childName).key === 'raymond' ? '과' : '와' }} 함께</span><small>{{ selectedChild === childName ? '✓ 이 이름으로 여행할게요' : '나의 주민 여권 고르기' }}</small>
                     </button>
                     <button @click="switchToAdmin" class="col-span-2 p-4 rounded-2xl font-black text-sm bg-purple-100 text-purple-700 hover:bg-purple-200 transition-all">
-                        🏡 엄빠 안내소 · 부모님 로그인
+                        {{ parentRequestLink ? '🔔 받은 요청 확인 · 부모님 로그인' : '🏡 엄빠 안내소 · 부모님 로그인' }}
                     </button>
                 </div>
                 <label for="island-pin" class="pin-label">주민 비밀번호</label>
@@ -346,6 +365,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     </button>
                     <button v-else @click="switchToKids" class="bg-sky-500 hover:bg-sky-600 active:scale-95 transition-all text-white font-bold text-xs md:text-sm px-3 py-2 rounded-full shadow-md flex items-center gap-1">
                         <i class="fa-solid fa-child"></i> 아이들 모드로
+                    </button>
+                    <button v-if="isAdmin" @click="openParentRequests" class="rounded-full bg-amber-100 px-3 py-2 text-xs font-bold text-amber-800" aria-live="polite">
+                        🔔 {{ pendingParentCount ? '승인 대기 ' + pendingParentCount + '건' : '요청 알림' }}
                     </button>
                     <button @click="goHome" class="bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs md:text-sm px-3 py-2 rounded-full shadow-sm">
                         처음 화면
@@ -498,6 +520,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             </section>
 
             <!-- 🔔 2-1. 통합 숙제 완료 승인 대기 목록 (엄빠 모드일 때 최상단에 일괄 표시!) -->
+            <section v-if="isAdmin" id="parent-requests" tabindex="-1" class="mb-6 rounded-3xl border border-amber-200 bg-amber-50 p-4 md:p-5" style="scroll-margin-top: 160px">
+                <h2 class="text-lg font-bold">🔔 엄빠 안내소 · 승인 대기</h2>
+                <p class="mt-1 text-sm" role="status">{{ pendingParentCount ? '확인할 요청 ' + pendingParentCount + '건' : '지금은 확인할 요청이 없어요.' }}</p>
+                <button type="button" @click="toggleParentPush" :disabled="pushBusy || pushState !== 'ready'" class="mt-3 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-white disabled:opacity-50">
+                    {{ pushEnabled ? '이 휴대폰 알림 끄기' : '이 휴대폰 알림 켜기' }}
+                </button>
+                <p class="mt-2 text-xs text-slate-600" role="status">{{ pushHelp }}</p>
+            </section>
             <section v-if="isAdmin && allPendingHomeworkTasks.length > 0" class="bg-amber-50 border border-amber-300 rounded-3xl p-4 shadow-sm mb-6">
                 <h3 class="font-bold text-amber-800 text-sm md:text-base flex items-center gap-1.5 mb-3">
                     <i class="fa-solid fa-bell text-amber-600 animate-bounce"></i> 
@@ -745,6 +775,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 return {
                     isAdmin: false,          // 기본 화면 모드: 아이들 모드
                     adminToken: '',
+                    parentRequestLink: typeof window !== 'undefined'
+                        && new URLSearchParams(window.location.search).get('parent') === 'requests',
+                    pushState: '',
+                    pushEnabled: false,
+                    pushBusy: false,
+                    pushHelp: '',
+                    pushKey: '',
+                    pushRegistration: null,
                     sunsetMode: false,
                     celebrating: false,
                     villagerReacting: false,
@@ -784,6 +822,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 }
             },
             computed: {
+                pendingParentCount() {
+                    return this.allPendingTasks.length + this.allPendingRewards.length
+                        + this.allFutureRewardRequests.filter(item => item.status === 'pending').length;
+                },
                 activeVillager() { return this.villagerFor(this.selectedChild); },
                 islandDate() {
                     return new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());
@@ -923,8 +965,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 currentGoalType() { this.resetVillagerGreeting(); this.resetJournal(); },
                 isAuthenticated(value) { if (!value) this.resetVillagerGreeting(); }
             },
-            beforeUnmount() { this.resetVillagerGreeting(); },
+            beforeUnmount() {
+                this.resetVillagerGreeting();
+                document.removeEventListener('visibilitychange', this.refreshParentRequests);
+            },
             mounted() {
+                document.addEventListener('visibilitychange', this.refreshParentRequests);
                 try { this.sunsetMode = localStorage.getItem('forest-sunset') === 'true'; } catch (error) {}
                 this.fetchChildren();
                 // 5초마다 주기적으로 다른 브라우저의 업데이트 상황 실시간 패치
@@ -933,6 +979,93 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 }, 5000);
             },
             methods: {
+                refreshParentRequests() {
+                    if (!document.hidden && this.isAdmin) this.fetchData();
+                },
+                openParentRequests() {
+                    const section = document.getElementById('parent-requests');
+                    section?.focus({ preventScroll: true });
+                    section?.scrollIntoView({ block: 'start' });
+                },
+                async prepareParentPush() {
+                    this.pushState = '';
+                    this.pushEnabled = false;
+                    this.pushHelp = '';
+                    const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent)
+                        || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+                    if (appleMobile && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches) {
+                        this.pushHelp = '아이폰에서는 Safari의 공유 메뉴에서 홈 화면에 추가한 뒤, 홈 화면 아이콘으로 다시 열어 주세요.';
+                        return;
+                    }
+                    if (!window.isSecureContext || !('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+                        this.pushHelp = '이 브라우저에서는 휴대폰 알림을 켤 수 없어요. HTTPS 주소를 지원 브라우저로 열어 주세요.';
+                        return;
+                    }
+                    try {
+                        const response = await fetch('/api/parent-push/config', {
+                            headers: { Authorization: 'Bearer ' + this.adminToken }
+                        });
+                        if (!response.ok) throw new Error('config');
+                        const config = await response.json();
+                        if (!config.public_key) {
+                            this.pushHelp = '서버에서 휴대폰 알림을 준비 중이에요.';
+                            return;
+                        }
+                        await navigator.serviceWorker.register('/parent-worker.js');
+                        this.pushRegistration = await navigator.serviceWorker.ready;
+                        this.pushKey = config.public_key;
+                        this.pushEnabled = !!await this.pushRegistration.pushManager.getSubscription();
+                        this.pushState = 'ready';
+                        this.pushHelp = this.pushEnabled ? '이 기기로 새 요청 알림을 받아요.' : '이 기기에서만 알림을 켜요.';
+                    } catch {
+                        this.pushHelp = '알림 설정을 불러오지 못했어요. 다시 로그인해 주세요.';
+                    }
+                },
+                async toggleParentPush() {
+                    if (this.pushBusy || !this.pushRegistration) return;
+                    this.pushBusy = true;
+                    let created = null;
+                    try {
+                        const manager = this.pushRegistration.pushManager;
+                        if (this.pushEnabled) {
+                            const subscription = await manager.getSubscription();
+                            if (subscription) {
+                                await this.updatePushDevice('remove', { endpoint: subscription.endpoint });
+                                await subscription.unsubscribe();
+                            }
+                            this.pushEnabled = false;
+                            this.pushHelp = '이 기기의 알림을 껐어요.';
+                        } else {
+                            if (await Notification.requestPermission() !== 'granted') {
+                                this.pushHelp = '브라우저 또는 휴대폰 설정에서 알림을 허용해 주세요.';
+                                return;
+                            }
+                            const key = this.pushKey.replace(/-/g, '+').replace(/_/g, '/');
+                            const bytes = Uint8Array.from(atob(key), char => char.charCodeAt(0));
+                            let subscription = await manager.getSubscription();
+                            if (!subscription) {
+                                subscription = await manager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
+                                created = subscription;
+                            }
+                            await this.updatePushDevice('register', { subscription: subscription.toJSON() });
+                            this.pushEnabled = true;
+                            this.pushHelp = '이 기기로 새 요청 알림을 받아요.';
+                        }
+                    } catch {
+                        if (created) await created.unsubscribe().catch(() => {});
+                        this.pushHelp = '알림 설정을 저장하지 못했어요. 다시 시도해 주세요.';
+                    } finally {
+                        this.pushBusy = false;
+                    }
+                },
+                async updatePushDevice(action, payload) {
+                    const response = await fetch('/api/parent-push/' + action, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ ...payload, admin_token: this.adminToken })
+                    });
+                    if (!response.ok) throw new Error('subscription');
+                },
                 eventDate(timestamp, legacyTime) {
                     const seconds = Number(timestamp);
                     if (Number.isFinite(seconds) && seconds > 0) {
@@ -1198,6 +1331,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                             this.isAuthenticated = true;
                             this.showGoalChooser = false;
                             this.currentGoalType = 'A';
+                            this.prepareParentPush();
+                            if (this.parentRequestLink) {
+                                await this.fetchData();
+                                await this.$nextTick();
+                                this.openParentRequests();
+                                return;
+                            }
                             Swal.fire({
                                 title: '엄빠 모드로 변경 완료!',
                                 text: '다자녀 숙제 및 쿠폰 일괄 통합 관리판이 활성화되었습니다.',
@@ -1832,6 +1972,45 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 @app.get("/", response_class=HTMLResponse)
 def read_root():
     return HTML_TEMPLATE
+
+
+@app.get("/parent-worker.js")
+def parent_worker():
+    return FileResponse(Path(__file__).parent / "static" / "parent-worker.js",
+                        media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/parent-push/config")
+def parent_push_config(authorization: str = Header(default="")):
+    scheme, _, token = authorization.partition(" ")
+    require_parent_session(token if scheme.lower() == "bearer" else "")
+    return {"public_key": parent_push.public_key(DATA_FILE)}
+
+
+@app.post("/api/parent-push/register")
+def register_parent_push(req: ParentPushDeviceRequest):
+    require_parent_session(req.admin_token)
+    if not parent_push.allowed_endpoint(req.subscription.endpoint):
+        raise HTTPException(status_code=400, detail="지원하지 않는 알림 서비스입니다.")
+    if not parent_push.public_key(DATA_FILE):
+        raise HTTPException(status_code=503, detail="서버에서 알림을 준비 중입니다.")
+    parent_push.register(DATA_FILE, req.subscription)
+    return {"success": True}
+
+
+@app.post("/api/parent-push/remove")
+def remove_parent_push(req: ParentPushRemoveRequest):
+    require_parent_session(req.admin_token)
+    parent_push.unregister(DATA_FILE, req.endpoint)
+    return {"success": True}
+
+
+def save_parent_request(data, background_tasks):
+    if save_data(data) is False:
+        return {"success": False, "message": "요청을 저장하지 못했어요. 다시 시도해 주세요."}
+    if background_tasks is not None:
+        background_tasks.add_task(parent_push.notify, DATA_FILE)
+    return {"success": True}
  
 @app.get("/api/data")
 def get_data(child: str = ""):
@@ -1856,7 +2035,7 @@ def child_login(req: ChildLoginRequest):
     return {"success": True, "child": req.child, "goal_type": child.get("goal_type", "A")}
 
 @app.post("/api/future-reward/request")
-def request_future_reward(req: FutureRewardRequest):
+def request_future_reward(req: FutureRewardRequest, background_tasks: BackgroundTasks = None):
     data = load_data()
     child = data["children"].get(req.child)
     if not child or req.request_type not in {"현금", "주식"}:
@@ -1873,8 +2052,7 @@ def request_future_reward(req: FutureRewardRequest):
         "time": time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(requested_at)),
         "requested_at": requested_at
     })
-    save_data(data)
-    return {"success": True}
+    return save_parent_request(data, background_tasks)
 
 @app.post("/api/future-reward/approve")
 def approve_future_reward(req: FutureRewardActionRequest):
@@ -2026,7 +2204,7 @@ def add_task(req: TaskAddRequest):
     return {"success": True}
 
 @app.post("/api/task/complete")
-def complete_task(req: TaskActionRequest):
+def complete_task(req: TaskActionRequest, background_tasks: BackgroundTasks = None):
     data = load_data()
     child = req.child
     subject = req.subject
@@ -2043,8 +2221,7 @@ def complete_task(req: TaskActionRequest):
     tasks[index]["completed"] = True
     tasks[index]["approved"] = False
     tasks[index]["requested_at"] = time.time()
-    save_data(data)
-    return {"success": True}
+    return save_parent_request(data, background_tasks)
 
 @app.post("/api/task/approve")
 def approve_task(req: TaskActionRequest):
@@ -2103,7 +2280,7 @@ def delete_task(req: TaskActionRequest):
     return {"success": False, "message": "유효하지 않은 번호입니다."}
 
 @app.post("/api/reward/request")
-def request_reward(req: RewardUseRequest):
+def request_reward(req: RewardUseRequest, background_tasks: BackgroundTasks = None):
     data = load_data()
     child = req.child
     if child not in data["children"]:
@@ -2128,8 +2305,7 @@ def request_reward(req: RewardUseRequest):
     }
     new_request["requested_at"] = new_request["id"]
     pending_rewards.append(new_request)
-    save_data(data)
-    return {"success": True}
+    return save_parent_request(data, background_tasks)
 
 @app.post("/api/reward/adjust")
 def adjust_reward(req: RewardAdjustRequest):
