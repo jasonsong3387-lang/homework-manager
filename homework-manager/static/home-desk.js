@@ -354,7 +354,8 @@
             }
         },
         template: `
-            <section class="home-desk" id="home-desk" aria-label="현관 보드">
+            <section class="home-desk" :class="{ 'desk-tablet': !adminToken }" id="home-desk" aria-label="현관 보드">
+                <div class="desk-board-content">
                 <div class="desk-heading">
                     <h2>{{ adminToken ? '🏡 현관 기록과 일정 관리' : '🏡 우리 집 현관' }}</h2>
                     <button v-if="adminToken" type="button" @click="$emit('close')" :disabled="busy">닫기</button>
@@ -376,10 +377,18 @@
                         </div>
                     </section>
                 </div>
+                <div class="desk-toolbar">
                 <div class="desk-children" aria-label="일정 아이 선택">
                     <strong v-if="!adminToken" class="desk-calendar-label">📅 아이별 일정</strong>
                     <button v-for="name in children" :key="name" type="button" :aria-pressed="name === child"
                         :disabled="busy" @click="selectChild(name)">{{ name }}</button>
+                </div>
+                <div v-if="child" class="desk-editor-actions" aria-label="일정 추가">
+                    <button ref="weeklyTrigger" type="button" class="desk-primary" :disabled="busy" :aria-expanded="scheduleEditor === 'weekly'"
+                        aria-controls="desk-weekly-panel" @click="openScheduleEditor('weekly')">＋ 정기적인 일 추가</button>
+                    <button ref="dateTrigger" type="button" class="desk-primary desk-date-action" :disabled="busy" :aria-expanded="scheduleEditor === 'date'"
+                        aria-controls="desk-date-panel" @click="openScheduleEditor('date')">＋ 특정 날짜 할 일 추가</button>
+                </div>
                 </div>
                 <p v-if="message" class="desk-message" role="status">{{ message }}</p>
                 <div v-if="history.length" class="desk-history">
@@ -389,12 +398,6 @@
                             <span v-if="adminToken">{{ event.child }} · </span>{{ event.status }} <time :datetime="event.recorded_at">{{ eventTime(event.recorded_at) }}</time>
                         </li>
                     </ul>
-                </div>
-                <div v-if="child" class="desk-editor-actions" aria-label="일정 추가">
-                    <button ref="weeklyTrigger" type="button" class="desk-primary" :disabled="busy" :aria-expanded="scheduleEditor === 'weekly'"
-                        aria-controls="desk-weekly-panel" @click="openScheduleEditor('weekly')">＋ 정기적인 일 추가</button>
-                    <button ref="dateTrigger" type="button" class="desk-primary desk-date-action" :disabled="busy" :aria-expanded="scheduleEditor === 'date'"
-                        aria-controls="desk-date-panel" @click="openScheduleEditor('date')">＋ 특정 날짜 할 일 추가</button>
                 </div>
                 <section v-if="child && scheduleEditor === 'date'" id="desk-date-panel"
                     class="desk-registration-panel" aria-label="날짜별 일정 관리">
@@ -513,7 +516,10 @@
                         </section>
                     </section>
                 </div>
-                <button v-if="!adminToken" type="button" class="desk-switch" @click="$emit('open-island')">숙제방·미래투자 로그인으로 ↓</button>
+                </div>
+                <div v-if="!adminToken" class="desk-navigation-footer">
+                    <button type="button" class="desk-switch" @click="$emit('open-island')">숙제방·미래투자 로그인으로 ↓</button>
+                </div>
             </section>`
     };
 })();

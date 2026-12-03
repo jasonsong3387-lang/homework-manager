@@ -276,13 +276,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     <link rel="stylesheet" href="/island-assets/island.css?v=3">
     <link rel="stylesheet" href="/island-assets/villagers.css?v=4">
     <link rel="stylesheet" href="/island-assets/journey.css?v=3">
-    <link rel="stylesheet" href="/island-assets/home-desk.css?v=9">
-    <script src="/island-assets/home-desk.js?v=11"></script>
+    <link rel="stylesheet" href="/island-assets/home-desk.css?v=10">
+    <script src="/island-assets/home-desk.js?v=12"></script>
 </head>
 <body class="min-h-screen pb-12 text-slate-800">
 
     <div id="app" v-cloak>
-      <div class="forest-world" :class="{ 'sunset-island': sunsetMode }">
+      <div class="forest-world" :class="{ 'sunset-island': sunsetMode, 'desk-full-screen': tabletMode && deskVisible && !isAuthenticated }">
         <div v-if="celebrating" class="leaf-celebration" aria-hidden="true"><span v-for="n in 16" :key="n" :style="{ '--i': n }">{{ n % 3 === 0 ? '✦' : '🍃' }}</span></div>
         <template v-if="!isAuthenticated">
         <home-desk v-if="tabletMode && deskVisible" :children="childNames" :initial-child="selectedChild"
