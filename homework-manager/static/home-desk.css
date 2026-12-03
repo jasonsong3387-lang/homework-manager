@@ -165,8 +165,8 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
     border-radius: 12px;
     font-size: .9rem;
 }
-.desk-tablet .desk-heading h2 { font-size: clamp(22px, 3.6vw, 28px); line-height: 1.25; }
-.desk-tablet .desk-door-cards { margin: 8px 0 10px; gap: 8px; }
+.desk-tablet .desk-heading h2 { font-size: clamp(26px, 4.4vw, 36px); line-height: 1.2; }
+.desk-tablet .desk-door-cards { margin: 8px 0 14px; gap: 8px; }
 .desk-tablet .desk-door-card { padding: 8px; border-radius: 12px; }
 .desk-tablet .desk-door-card h3 { margin-bottom: 4px; font-size: 19px; line-height: 1.25; }
 .desk-tablet .desk-actions { gap: 5px; }
@@ -174,15 +174,24 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
 .desk-tablet .desk-actions strong { font-size: clamp(13px, 2.2vw, 17px); }
 .desk-tablet .desk-children { gap: 5px; margin: 0; }
 .desk-tablet .desk-children button { padding: 4px 11px; font-size: .9rem; }
-.desk-tablet .desk-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.desk-tablet .desk-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    padding-top: 9px;
+    border-top: 1px solid #d6dfc1;
+}
+.desk-tablet .desk-calendar-label { color: #355a42; font-size: 1rem; }
 .desk-tablet .desk-editor-actions { gap: 5px; margin: 0; }
 .desk-tablet .desk-editor-actions button { padding: 4px 9px; font-size: .88rem; }
-.desk-tablet .desk-planner { gap: 8px; margin-top: 8px; }
+.desk-tablet .desk-planner { gap: 12px; margin-top: 10px; }
 .desk-tablet .desk-calendar, .desk-tablet .desk-day { padding: 8px; }
+.desk-tablet .desk-day h3 { font-size: 1.45rem; }
 .desk-tablet .desk-day-group + .desk-day-group { margin-top: 6px; }
 .desk-tablet .desk-day-group-heading { min-height: 30px; }
 .desk-tablet .desk-day-group h4, .desk-tablet .desk-weekday { font-size: .92rem; }
-.desk-tablet .desk-task-list li { font-size: 1rem; }
+.desk-tablet .desk-task-list li { font-size: 1.05rem; }
 .desk-tablet .desk-month-grid button { font-size: .95rem; }
 .desk-tablet .desk-calendar-task { font-size: .75rem; }
 .desk-tablet .desk-hint { margin: 5px 0 7px; font-size: .85rem; }
@@ -194,8 +203,8 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
     .desk-tablet .desk-board-content:not(:has(.desk-registration-panel)) > :not(.desk-planner) { flex-shrink: 0; }
     .desk-tablet .desk-board-content:not(:has(.desk-registration-panel)) .desk-planner {
         flex: 1;
-        grid-template-rows: minmax(min-content, 1fr);
-        min-height: min-content;
+        grid-template-rows: minmax(0, 1fr);
+        min-height: 390px;
     }
     .desk-tablet .desk-board-content:not(:has(.desk-registration-panel)) .desk-day {
         contain: size;
@@ -203,19 +212,30 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
         overflow-y: auto;
         overscroll-behavior-y: contain;
     }
-    .desk-tablet .desk-planner { grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); }
+    .desk-tablet .desk-planner { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); }
     .desk-tablet .desk-calendar { display: flex; flex-direction: column; }
     .desk-tablet .desk-month-grid {
         flex: 1;
+        min-height: 0;
         grid-template-rows: auto;
         grid-auto-rows: minmax(36px, 1fr);
     }
+    .desk-tablet .desk-month-grid button { overflow: hidden; }
     .desk-tablet .desk-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .desk-tablet .desk-actions button { display: flex; align-items: center; justify-content: center; }
     .desk-tablet .desk-actions button > span { font-size: 18px; }
 }
+@media (min-width: 700px) {
+    .desk-tablet .desk-planner { grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); }
+}
 @media (max-height: 650px) and (min-width: 540px) {
     .desk-tablet .desk-board-content { padding-block: 7px; }
+    .desk-tablet .desk-board-content:not(:has(.desk-registration-panel)) .desk-planner {
+        grid-template-rows: minmax(min-content, 1fr);
+        min-height: min-content;
+    }
+    .desk-tablet .desk-toolbar { padding-top: 6px; }
+    .desk-tablet .desk-planner { margin-top: 7px; }
     .desk-tablet .desk-month { gap: 4px; }
     .desk-tablet .desk-month h3 { font-size: 1.15rem; text-align: center; }
     .desk-tablet .desk-month-grid { gap: 2px; margin-top: 3px; }
@@ -227,8 +247,8 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
     .desk-tablet .desk-month button { min-height: 36px; }
 }
 @media (max-height: 650px) and (min-width: 760px) {
-    .desk-tablet .desk-heading h2 { font-size: 25px; }
-    .desk-tablet .desk-door-cards { margin-block: 5px; }
+    .desk-tablet .desk-heading h2 { font-size: 29px; }
+    .desk-tablet .desk-door-cards { margin-block: 4px 7px; }
     .desk-tablet .desk-door-card {
         display: grid;
         grid-template-columns: auto minmax(0, 1fr);
@@ -241,7 +261,7 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
     .desk-tablet .desk-actions button { gap: 2px; white-space: nowrap; }
     .desk-tablet .desk-actions button > span { font-size: 15px; }
     .desk-tablet .desk-actions strong { font-size: 16px; }
-    .desk-tablet .desk-calendar { padding: 7px; }
+    .desk-tablet .desk-calendar { padding: 6px; }
     .desk-tablet .desk-month button { min-height: 32px; }
 }
 

@@ -518,8 +518,8 @@
                 </div>
                 </div>
                 <div v-if="!adminToken" class="desk-navigation-footer">
-                    <button type="button" class="desk-switch" @click="$emit('open-island')">숙제방·미래투자 로그인으로 ↓</button>
                     <button type="button" class="desk-today" :disabled="busy" @click="selectDay(today)">오늘로 돌아가기</button>
+                    <button type="button" class="desk-switch" @click="$emit('open-island')">숙제방·미래투자 로그인으로 ↓</button>
                 </div>
             </section>`
     };
