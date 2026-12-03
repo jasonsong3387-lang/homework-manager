@@ -179,10 +179,16 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
 .desk-tablet .desk-heading h2 { font-size: clamp(26px, 4.4vw, 36px); line-height: 1.2; }
 .desk-tablet .desk-door-cards { margin: 8px 0 20px; gap: 8px; }
 .desk-tablet .desk-door-card { padding: 8px; border-radius: 12px; }
-.desk-tablet .desk-door-card h3 { margin-bottom: 4px; font-size: 19px; line-height: 1.25; }
+.desk-tablet .desk-door-card h3 {
+    margin-bottom: 5px;
+    color: #294934;
+    font-size: 21px;
+    font-weight: 900;
+    line-height: 1.25;
+}
 .desk-tablet .desk-actions { gap: 5px; }
-.desk-tablet .desk-actions button { padding: 4px 2px; border-radius: 10px; box-shadow: none; }
-.desk-tablet .desk-actions strong { font-size: clamp(13px, 2.2vw, 17px); }
+.desk-tablet .desk-actions button { min-height: 54px; padding: 5px 3px; border-radius: 12px; box-shadow: none; }
+.desk-tablet .desk-actions strong { color: #304738; font-size: clamp(15px, 2.4vw, 19px); font-weight: 900; }
 .desk-tablet .desk-children { gap: 5px; margin: 0; }
 .desk-tablet .desk-children button { padding: 4px 11px; font-size: .9rem; }
 .desk-tablet .desk-toolbar {
@@ -234,7 +240,12 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
     .desk-tablet .desk-month-grid button { overflow: hidden; }
     .desk-tablet .desk-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .desk-tablet .desk-actions button { display: flex; align-items: center; justify-content: center; }
-    .desk-tablet .desk-actions button > span { font-size: 18px; }
+    .desk-tablet .desk-actions button > span { font-size: 21px; }
+}
+@media (min-width: 540px) and (max-width: 699px) {
+    .desk-tablet .desk-actions button { flex-direction: column; gap: 1px; }
+    .desk-tablet .desk-actions strong { font-size: 16px; }
+    .desk-tablet .desk-actions button > span { line-height: 1; }
 }
 @media (min-width: 700px) {
     .desk-tablet .desk-planner { grid-template-columns: minmax(0, .79fr) minmax(0, 1.21fr); }
@@ -250,8 +261,8 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
     .desk-tablet .desk-month { gap: 4px; }
     .desk-tablet .desk-month h3 { font-size: 1.15rem; text-align: center; }
     .desk-tablet .desk-month-grid { gap: 2px; margin-top: 3px; }
-    .desk-tablet .desk-month-grid { grid-auto-rows: minmax(28px, 1fr); }
-    .desk-tablet .desk-month-grid button { flex-direction: row; align-items: center; gap: 3px; min-height: 28px; }
+    .desk-tablet .desk-month-grid { grid-auto-rows: minmax(27px, 1fr); }
+    .desk-tablet .desk-month-grid button { flex-direction: row; align-items: center; gap: 3px; min-height: 27px; }
     .desk-tablet .desk-month-grid button > :first-child { flex-shrink: 0; }
     .desk-tablet .desk-calendar-task + .desk-calendar-task { display: none; }
     .desk-tablet .desk-calendar-task { flex: 1; min-width: 0; }
@@ -267,13 +278,20 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
         gap: 6px;
         padding: 4px 6px;
     }
-    .desk-tablet .desk-door-card h3 { margin: 0; font-size: 16px; }
+    .desk-tablet .desk-door-card h3 { margin: 0; font-size: 19px; }
     .desk-tablet .desk-door-feedback { grid-column: 1 / -1; margin-top: 0; }
-    .desk-tablet .desk-actions button { gap: 2px; white-space: nowrap; }
-    .desk-tablet .desk-actions button > span { font-size: 15px; }
-    .desk-tablet .desk-actions strong { font-size: 16px; }
+    .desk-tablet .desk-actions button { gap: 2px; min-height: 50px; white-space: nowrap; }
+    .desk-tablet .desk-actions button > span { font-size: 17px; }
+    .desk-tablet .desk-actions strong { font-size: 17px; }
     .desk-tablet .desk-calendar { padding: 6px; }
     .desk-tablet .desk-month button { min-height: 32px; }
+}
+@media (max-height: 650px) and (min-width: 760px) and (max-width: 850px) {
+    .desk-tablet .desk-actions button > span { display: none; }
+}
+@media (max-height: 550px) and (min-width: 540px) {
+    .desk-tablet .desk-month-grid { gap: 1px; grid-auto-rows: minmax(26px, 1fr); }
+    .desk-tablet .desk-month-grid button { min-height: 26px; }
 }
 
 @media (max-height: 790px), (max-width: 760px) {

@@ -270,8 +270,14 @@
             async closeScheduleEditor() {
                 const trigger = this.scheduleEditor === 'weekly' ? 'weeklyTrigger' : 'dateTrigger';
                 this.scheduleEditor = '';
+                this.message = '';
                 await this.$nextTick();
-                this.$refs[trigger]?.focus();
+                if (this.adminToken) {
+                    this.$refs[trigger]?.focus();
+                } else {
+                    this.$refs.boardContent?.scrollTo({ top: 0, behavior: 'instant' });
+                    this.$refs[trigger]?.focus({ preventScroll: true });
+                }
             },
             selectDay(day) {
                 this.selectedDay = day;
@@ -355,7 +361,7 @@
         },
         template: `
             <section class="home-desk" :class="{ 'desk-tablet': !adminToken }" id="home-desk" aria-label="현관 보드">
-                <div class="desk-board-content">
+                <div ref="boardContent" class="desk-board-content">
                 <div class="desk-heading">
                     <h2>{{ adminToken ? '🏡 현관 기록과 일정 관리' : '🏡 우리 집 현관' }}</h2>
                     <button v-if="adminToken" type="button" @click="$emit('close')" :disabled="busy">닫기</button>
