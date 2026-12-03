@@ -6,10 +6,11 @@ import secrets
 from copy import deepcopy
 from pathlib import Path
 from pydantic import BaseModel, Field
-from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 import parent_push
+from home_desk import make_router
 
 # 기존 실행 폴더의 데이터 파일을 그대로 사용합니다.
 # 업데이트 시 실사용 데이터의 위치를 변경하거나 이동하지 않습니다.
@@ -180,6 +181,7 @@ class TaskActionRequest(BaseModel):
     subject: str
     index: int
     goal_type: str = "A"
+    admin_token: str = ""
 
 class RewardUseRequest(BaseModel):
     child: str
@@ -221,6 +223,7 @@ class ParentPushRemoveRequest(BaseModel):
 def require_parent_session(token):
     if ADMIN_SESSIONS.get(token, 0) <= time.time():
         raise HTTPException(status_code=403, detail="엄빠 모드로 다시 로그인해 주세요.")
+
 
 def reward_log_direction(log):
     if log.get("direction") in (1, -1):
@@ -273,13 +276,18 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     <link rel="stylesheet" href="/island-assets/island.css?v=3">
     <link rel="stylesheet" href="/island-assets/villagers.css?v=4">
     <link rel="stylesheet" href="/island-assets/journey.css?v=3">
+    <link rel="stylesheet" href="/island-assets/home-desk.css?v=9">
+    <script src="/island-assets/home-desk.js?v=11"></script>
 </head>
 <body class="min-h-screen pb-12 text-slate-800">
 
     <div id="app" v-cloak>
       <div class="forest-world" :class="{ 'sunset-island': sunsetMode }">
         <div v-if="celebrating" class="leaf-celebration" aria-hidden="true"><span v-for="n in 16" :key="n" :style="{ '--i': n }">{{ n % 3 === 0 ? '✦' : '🍃' }}</span></div>
-        <section v-if="!isAuthenticated" class="island-entry">
+        <template v-if="!isAuthenticated">
+        <home-desk v-if="tabletMode && deskVisible" :children="childNames" :initial-child="selectedChild"
+            @choose-child="selectedChild = $event" @open-island="openIslandLogin"></home-desk>
+        <section v-if="!tabletMode || !deskVisible" class="island-entry" :class="{ 'desk-island-entry': tabletMode }" id="island-entry">
             <div class="entry-landscape" aria-hidden="true"></div>
             <div class="entry-story">
                 <span class="island-eyebrow">JIYU & JIAN · OUR LITTLE ISLAND</span>
@@ -307,7 +315,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                         {{ childName }}<span class="resident-friend-name">{{ villagerFor(childName).name }}{{ villagerFor(childName).key === 'raymond' ? '과' : '와' }} 함께</span><small>{{ selectedChild === childName ? '✓ 이 이름으로 여행할게요' : '나의 주민 여권 고르기' }}</small>
                     </button>
                     <button @click="switchToAdmin" class="col-span-2 p-4 rounded-2xl font-black text-sm bg-purple-100 text-purple-700 hover:bg-purple-200 transition-all">
-                        {{ parentRequestLink ? '🔔 받은 요청 확인 · 부모님 로그인' : '🏡 엄빠 안내소 · 부모님 로그인' }}
+                        {{ parentDoorLink ? '🔔 현관 기록 확인 · 부모님 로그인' : (parentRequestLink ? '🔔 받은 요청 확인 · 부모님 로그인' : '🏡 엄빠 안내소 · 부모님 로그인') }}
                     </button>
                 </div>
                 <label for="island-pin" class="pin-label">주민 비밀번호</label>
@@ -319,7 +327,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 <p class="passport-footnote">🌼 잘하는 것보다, 스스로 해보는 게 멋진 거야.</p>
             </div>
             <span class="entry-footer">OUR COZY LITTLE FOREST · 오늘도 만나서 반가워</span>
+            <button v-if="tabletMode" type="button" class="desk-switch" @click="returnToDoor">🏡 우리 집 현관 ↑</button>
         </section>
+        </template>
 
         <section v-else-if="showGoalChooser" class="goal-chooser min-h-screen flex items-center justify-center px-4 bg-gradient-to-br from-amber-50 to-sky-50">
             <div class="w-full max-w-2xl">
@@ -340,6 +350,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     </button>
                 </div>
                 <button @click="goHome" class="chooser-back">← 주민 선택으로 돌아가기</button>
+                <button v-if="tabletMode" type="button" class="desk-switch" @click="returnToDoor">🏡 우리 집 현관 ↑</button>
             </div>
         </section>
 
@@ -369,6 +380,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     <button v-if="isAdmin" @click="openParentRequests" class="rounded-full bg-amber-100 px-3 py-2 text-xs font-bold text-amber-800" aria-live="polite">
                         🔔 {{ pendingParentCount ? '승인 대기 ' + pendingParentCount + '건' : '요청 알림' }}
                     </button>
+                    <button v-if="isAdmin" @click="openHomeDesk" class="rounded-full bg-emerald-100 px-3 py-2 text-xs font-bold text-emerald-800">🏡 현관·일정</button>
                     <button @click="goHome" class="bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs md:text-sm px-3 py-2 rounded-full shadow-sm">
                         처음 화면
                     </button>
@@ -389,6 +401,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         </nav>
         <Transition :name="goalSlideName" mode="out-in">
         <main :key="currentGoalType" class="max-w-4xl mx-auto px-4 mt-4">
+            <home-desk v-if="isAdmin && showHomeDesk" :children="childList" :initial-child="selectedChild" :admin-token="adminToken" @close="showHomeDesk = false"></home-desk>
             <section class="island-hero">
                 <div class="hero-copy"><span class="island-eyebrow">{{ islandDate }} · 나의 작은 성장 여행</span>
                     <h2 class="kids-title">{{ selectedChild.replace(/[^가-힣a-zA-Z0-9 ]/g, '').trim() || '우리 가족' }},<br>오늘도 한 뼘 자라볼까?</h2>
@@ -761,7 +774,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     <button class="journal-more" @click="showJournalArchive = !showJournalArchive" :aria-expanded="showJournalArchive">{{ showJournalArchive ? '이전 기록 접기 ↑' : '이전 기록 더보기 ↓' }} <span>{{ olderJournalCount }}건</span></button>
                 </div>
             </section>
-            <footer class="forest-footer"><div class="footer-friends" aria-hidden="true"><span class="villager lolly"></span><span class="footer-tree">🌳</span><span class="villager raymond"></span></div>🌿 <strong>지유와 지안의 스스로 숲</strong><span>오늘의 작은 노력도, 모두 소중해.</span><span class="footer-postmark">MADE WITH LOVE · FOR OUR LITTLE ISLANDERS</span></footer>
+            <footer class="forest-footer"><div class="footer-friends" aria-hidden="true"><span class="villager lolly"></span><span class="footer-tree">🌳</span><span class="villager raymond"></span></div>🌿 <strong>지유와 지안의 스스로 숲</strong><span>오늘의 작은 노력도, 모두 소중해.</span><span class="footer-postmark">MADE WITH LOVE · FOR OUR LITTLE ISLANDERS</span>
+                <button v-if="tabletMode" type="button" class="desk-switch" @click="returnToDoor">🏡 우리 집 현관 ↑</button>
+            </footer>
         </main>
         </Transition>
         </div>
@@ -771,12 +786,18 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         const { createApp } = Vue;
 
         createApp({
+            components: typeof window === 'undefined' ? {} : { HomeDesk: window.HomeDesk },
             data() {
                 return {
                     isAdmin: false,          // 기본 화면 모드: 아이들 모드
                     adminToken: '',
+                    showHomeDesk: false,
+                    tabletMode: typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('desk') === '1',
+                    deskVisible: true,
                     parentRequestLink: typeof window !== 'undefined'
                         && new URLSearchParams(window.location.search).get('parent') === 'requests',
+                    parentDoorLink: typeof window !== 'undefined'
+                        && new URLSearchParams(window.location.search).get('parent') === 'door',
                     pushState: '',
                     pushEnabled: false,
                     pushBusy: false,
@@ -979,6 +1000,22 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 }, 5000);
             },
             methods: {
+                async openIslandLogin() {
+                    this.deskVisible = false;
+                    await this.$nextTick();
+                    window.scrollTo(0, 0);
+                },
+                async returnToDoor() {
+                    this.goHome();
+                    this.deskVisible = true;
+                    await this.$nextTick();
+                    window.scrollTo(0, 0);
+                },
+                async openHomeDesk() {
+                    this.showHomeDesk = true;
+                    await this.$nextTick();
+                    document.getElementById('home-desk')?.scrollIntoView({ block: 'start' });
+                },
                 refreshParentRequests() {
                     if (!document.hidden && this.isAdmin) this.fetchData();
                 },
@@ -1174,6 +1211,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 },
                 goHome() {
                     this.adminToken = '';
+                    this.loginPin = '';
+                    this.showHomeDesk = false;
                     this.isAuthenticated = false;
                     this.showGoalChooser = false;
                     this.isAdmin = false;
@@ -1332,10 +1371,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                             this.showGoalChooser = false;
                             this.currentGoalType = 'A';
                             this.prepareParentPush();
-                            if (this.parentRequestLink) {
+                            if (this.parentRequestLink || this.parentDoorLink) {
                                 await this.fetchData();
                                 await this.$nextTick();
-                                this.openParentRequests();
+                                if (this.parentDoorLink) this.openHomeDesk();
+                                else this.openParentRequests();
                                 return;
                             }
                             Swal.fire({
@@ -1787,7 +1827,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     const response = await fetch('/api/task/approve', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ child: childName, subject: subjName, index: taskIdx, goal_type: goalType })
+                        body: JSON.stringify({ child: childName, subject: subjName, index: taskIdx, goal_type: goalType, admin_token: this.adminToken })
                     });
                     const result = await response.json();
                     if (result.success) {
@@ -1799,6 +1839,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                             showConfirmButton: false
                         });
                         await this.fetchData();
+                    } else {
+                        Swal.fire('승인 실패', result.detail || result.message, 'error');
                     }
                 },
                 // 숙제 제거
@@ -1970,7 +2012,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 """
 
 @app.get("/", response_class=HTMLResponse)
-def read_root():
+def read_root(request: Request):
+    if request.query_params.get("desk") == "1":
+        return HTML_TEMPLATE.replace('href="/island-assets/parent.webmanifest"',
+                                     'href="/island-assets/tablet.webmanifest"')
     return HTML_TEMPLATE
 
 
@@ -2011,6 +2056,31 @@ def save_parent_request(data, background_tasks):
     if background_tasks is not None:
         background_tasks.add_task(parent_push.notify, DATA_FILE)
     return {"success": True}
+
+
+def queue_desk_reward(child_name, item, day, title, goal_type, amount, background_tasks):
+    data = load_data()
+    child = data["children"].get(child_name)
+    if child is None:
+        return {"success": False, "message": "아이를 찾을 수 없어요."}
+    for goal in ("A", "B"):
+        for tasks in get_subjects(child, goal).values():
+            if any(task.get("desk_item") == item and task.get("desk_day") == day for task in tasks):
+                return {"success": False, "message": "오늘 이 할 일의 보상을 이미 요청했어요."}
+    subjects = get_subjects(child, goal_type)
+    subjects.setdefault("📅 현관 일정", []).append({
+        "title": title,
+        "reward_minutes": amount,
+        "completed": True,
+        "approved": False,
+        "requested_at": time.time(),
+        "desk_item": item,
+        "desk_day": day,
+    })
+    return save_parent_request(data, background_tasks)
+
+
+app.include_router(make_router(lambda: DATA_FILE, load_data, require_parent_session, queue_desk_reward))
  
 @app.get("/api/data")
 def get_data(child: str = ""):
@@ -2237,6 +2307,8 @@ def approve_task(req: TaskActionRequest):
         return {"success": False, "message": "유효하지 않은 번호입니다."}
     
     task = tasks[index]
+    if "desk_item" in task:
+        require_parent_session(req.admin_token)
     if task["completed"] and not task["approved"]:
         reward_minutes = task.get("reward_minutes", 5)
         if not isinstance(reward_minutes, int) or reward_minutes <= 0:

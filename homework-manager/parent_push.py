@@ -86,7 +86,7 @@ def unregister(data_file, endpoint):
         db.execute("DELETE FROM devices WHERE endpoint = ?", (endpoint,))
 
 
-def notify(data_file):
+def notify(data_file, message=None):
     contact = os.environ.get("PARENT_PUSH_CONTACT")
     if webpush is None or not contact or not Path(data_file).resolve().with_name(".parent-push.sqlite3").exists():
         return
@@ -101,7 +101,7 @@ def notify(data_file):
             def post(self, url, **kwargs):
                 return super().post(url, allow_redirects=False, **kwargs)
 
-        payload = json.dumps({"title": "스스로 숲 · 새 요청", "body": "엄빠 모드에서 새 요청을 확인해 주세요."})
+        payload = json.dumps(message or {"title": "스스로 숲 · 새 요청", "body": "엄빠 모드에서 새 요청을 확인해 주세요."})
         with PushSession() as session:
             for endpoint, subscription in devices:
                 if not allowed_endpoint(endpoint):

@@ -5,3 +5,4 @@ __pycache__/
 *.py[cod]
 .venv/
 .parent-push.sqlite3*
+.home-desk.sqlite3*
