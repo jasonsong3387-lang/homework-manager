@@ -93,9 +93,24 @@
 .desk-form :is(input, select) { padding: 7px; border: 1px solid #bbc9a8; border-radius: 8px; width: 100%; }
 .desk-primary { display: inline-flex; align-items: center; justify-content: center; padding: 8px 14px; background: #4e7756; color: #fff; border-radius: 12px; font-weight: 800; font-size: .85rem; }
 .desk-switch { display: flex; align-items: center; width: max-content; max-width: 100%; min-height: 44px; margin: 15px 0 0; padding: 8px 14px; background: #e9eed6; color: #365940; border: 1px solid #c7d5b6; border-radius: 12px; font-size: .85rem; font-weight: 800; }
-.desk-island-entry { padding-bottom: 102px; }
-.desk-island-entry .entry-footer { bottom: 68px; }
-.desk-island-entry > .desk-switch { position: absolute; bottom: 14px; left: max(4vw, 16px); }
+.desk-island-mode { --desk-dock-height: calc(60px + env(safe-area-inset-bottom, 0px)); }
+.desk-return-dock {
+    position: fixed;
+    z-index: 55;
+    inset: auto 0 0;
+    padding: 6px max(16px, 3vw) calc(6px + env(safe-area-inset-bottom, 0px));
+    background: #fffdf0f5;
+    border-top: 1px solid #d6dfc1;
+}
+.desk-return-dock .desk-switch { margin: 0; font-size: .95rem; }
+.desk-island-entry.island-entry, .desk-island-mode .goal-chooser {
+    min-height: calc(100dvh - var(--desk-dock-height));
+}
+.desk-island-entry.island-entry { padding: 18px max(3vw, 12px) 28px; gap: 16px; }
+.desk-island-entry .entry-story { padding-bottom: 0; }
+.desk-island-entry .entry-footer { bottom: 8px; }
+.desk-island-mode .island-dashboard { padding-bottom: var(--desk-dock-height); }
+.desk-island-mode :is(input, button, a) { scroll-margin-bottom: var(--desk-dock-height); }
 .home-desk button:disabled { opacity: .65; cursor: default; transform: none; }
 @media (max-width: 1100px) { .home-desk { margin-inline: 12px; } }
 @media (max-width: 650px) {
@@ -132,73 +147,126 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
     padding: clamp(10px, 2vw, 20px);
 }
 .desk-navigation-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 5px 12px;
     flex-shrink: 0;
     padding: 6px clamp(10px, 2vw, 20px) max(6px, env(safe-area-inset-bottom));
     border-top: 1px solid #d6dfc1;
     background: #fffdf0;
 }
-.desk-navigation-footer .desk-switch { margin: 0; }
+.desk-navigation-footer .desk-switch { margin: 0; font-size: .95rem; }
+.desk-navigation-footer .desk-today {
+    background: #f2eddb;
+    color: #395741;
+    border: 1px solid #d6dfc1;
+    border-radius: 12px;
+    font-size: .9rem;
+}
 .desk-tablet .desk-heading h2 { font-size: clamp(22px, 3.6vw, 28px); line-height: 1.25; }
 .desk-tablet .desk-door-cards { margin: 8px 0 10px; gap: 8px; }
 .desk-tablet .desk-door-card { padding: 8px; border-radius: 12px; }
-.desk-tablet .desk-door-card h3 { margin-bottom: 4px; font-size: 17px; line-height: 1.25; }
+.desk-tablet .desk-door-card h3 { margin-bottom: 4px; font-size: 19px; line-height: 1.25; }
 .desk-tablet .desk-actions { gap: 5px; }
 .desk-tablet .desk-actions button { padding: 4px 2px; border-radius: 10px; box-shadow: none; }
-.desk-tablet .desk-actions strong { font-size: 14px; }
+.desk-tablet .desk-actions strong { font-size: clamp(13px, 2.2vw, 17px); }
 .desk-tablet .desk-children { gap: 5px; margin: 0; }
-.desk-tablet .desk-children button { padding: 4px 11px; font-size: .8rem; }
+.desk-tablet .desk-children button { padding: 4px 11px; font-size: .9rem; }
 .desk-tablet .desk-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .desk-tablet .desk-editor-actions { gap: 5px; margin: 0; }
-.desk-tablet .desk-editor-actions button { padding: 4px 9px; font-size: .78rem; }
+.desk-tablet .desk-editor-actions button { padding: 4px 9px; font-size: .88rem; }
 .desk-tablet .desk-planner { gap: 8px; margin-top: 8px; }
 .desk-tablet .desk-calendar, .desk-tablet .desk-day { padding: 8px; }
 .desk-tablet .desk-day-group + .desk-day-group { margin-top: 6px; }
 .desk-tablet .desk-day-group-heading { min-height: 30px; }
-.desk-tablet .desk-hint { margin: 5px 0 7px; font-size: .75rem; }
+.desk-tablet .desk-day-group h4, .desk-tablet .desk-weekday { font-size: .92rem; }
+.desk-tablet .desk-task-list li { font-size: 1rem; }
+.desk-tablet .desk-month-grid button { font-size: .95rem; }
+.desk-tablet .desk-calendar-task { font-size: .75rem; }
+.desk-tablet .desk-hint { margin: 5px 0 7px; font-size: .85rem; }
 .desk-tablet .desk-group-empty { padding: 6px 8px; }
 .desk-tablet .desk-message { margin-top: 6px; padding: 5px 8px; }
 
 @media (min-width: 540px) {
-    .desk-tablet .desk-planner { grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); align-items: start; }
-    .desk-tablet .desk-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .desk-tablet .desk-actions button { display: flex; align-items: center; justify-content: center; }
-    .desk-tablet .desk-actions button > span { font-size: 17px; }
-}
-@media (max-height: 650px) and (min-width: 540px) {
-    .desk-tablet .desk-board-content { padding-block: 7px; }
     .desk-tablet .desk-board-content:not(:has(.desk-registration-panel)) { display: flex; flex-direction: column; }
     .desk-tablet .desk-board-content:not(:has(.desk-registration-panel)) > :not(.desk-planner) { flex-shrink: 0; }
     .desk-tablet .desk-board-content:not(:has(.desk-registration-panel)) .desk-planner {
         flex: 1;
-        grid-template-rows: minmax(0, 1fr);
-        min-height: 0;
+        grid-template-rows: minmax(min-content, 1fr);
+        min-height: min-content;
     }
     .desk-tablet .desk-board-content:not(:has(.desk-registration-panel)) .desk-day {
-        max-height: 100%;
+        contain: size;
+        min-height: 175px;
         overflow-y: auto;
-        overscroll-behavior: contain;
+        overscroll-behavior-y: contain;
     }
-    .desk-tablet .desk-calendar { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px; }
-    .desk-tablet .desk-month { grid-column: 1; grid-row: 1; gap: 4px; }
-    .desk-tablet .desk-month h3 { font-size: 1rem; text-align: center; }
+    .desk-tablet .desk-planner { grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); }
+    .desk-tablet .desk-calendar { display: flex; flex-direction: column; }
+    .desk-tablet .desk-month-grid {
+        flex: 1;
+        grid-template-rows: auto;
+        grid-auto-rows: minmax(36px, 1fr);
+    }
+    .desk-tablet .desk-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .desk-tablet .desk-actions button { display: flex; align-items: center; justify-content: center; }
+    .desk-tablet .desk-actions button > span { font-size: 18px; }
+}
+@media (max-height: 650px) and (min-width: 540px) {
+    .desk-tablet .desk-board-content { padding-block: 7px; }
+    .desk-tablet .desk-month { gap: 4px; }
+    .desk-tablet .desk-month h3 { font-size: 1.15rem; text-align: center; }
     .desk-tablet .desk-month-grid { gap: 2px; margin-top: 3px; }
-    .desk-tablet .desk-month-grid { grid-column: 1 / -1; }
+    .desk-tablet .desk-month-grid { grid-auto-rows: minmax(28px, 1fr); }
     .desk-tablet .desk-month-grid button { flex-direction: row; align-items: center; gap: 3px; min-height: 28px; }
     .desk-tablet .desk-month-grid button > :first-child { flex-shrink: 0; }
     .desk-tablet .desk-calendar-task + .desk-calendar-task { display: none; }
     .desk-tablet .desk-calendar-task { flex: 1; min-width: 0; }
-    .desk-tablet .desk-month button, .desk-tablet .desk-today { min-height: 36px; }
-    .desk-tablet .desk-today { grid-column: 2; grid-row: 1; padding-inline: 5px; white-space: nowrap; }
+    .desk-tablet .desk-month button { min-height: 36px; }
 }
 @media (max-height: 650px) and (min-width: 760px) {
-    .desk-tablet .desk-door-cards { margin-block: 5px 7px; }
+    .desk-tablet .desk-heading h2 { font-size: 25px; }
+    .desk-tablet .desk-door-cards { margin-block: 5px; }
     .desk-tablet .desk-door-card {
         display: grid;
         grid-template-columns: auto minmax(0, 1fr);
         align-items: center;
         gap: 6px;
-        padding: 6px;
+        padding: 4px 6px;
     }
-    .desk-tablet .desk-door-card h3 { margin: 0; font-size: 14px; }
+    .desk-tablet .desk-door-card h3 { margin: 0; font-size: 16px; }
     .desk-tablet .desk-door-feedback { grid-column: 1 / -1; margin-top: 0; }
+    .desk-tablet .desk-actions button { gap: 2px; white-space: nowrap; }
+    .desk-tablet .desk-actions button > span { font-size: 15px; }
+    .desk-tablet .desk-actions strong { font-size: 16px; }
+    .desk-tablet .desk-calendar { padding: 7px; }
+    .desk-tablet .desk-month button { min-height: 32px; }
+}
+
+@media (max-height: 790px), (max-width: 760px) {
+    .desk-island-entry .passport { padding: 12px 16px !important; }
+    .desk-island-entry .passport-top { padding-bottom: 7px; }
+    .desk-island-entry .welcome-mascot, .desk-island-entry .passport-seal,
+    .desk-island-entry .passport-footnote, .desk-island-entry .entry-friends,
+    .desk-island-entry .entry-caption { display: none; }
+    .desk-island-entry .passport h2 { margin-top: 9px; font-size: 23px; }
+    .desk-island-entry .passport h2 + p { margin-bottom: 8px !important; }
+    .desk-island-entry .resident-avatar.villager { width: 68px; height: 68px; }
+    .desk-island-entry .resident-button small { margin-top: 4px; }
+    .desk-island-entry .passport .grid { margin-bottom: 10px; gap: 6px; }
+    .desk-island-entry .passport > button { padding: 10px !important; }
+    .desk-island-mode .goal-chooser { padding-block: 12px 24px; }
+    .desk-island-mode .island-map { max-width: min(460px, 43dvh); }
+}
+@media (orientation: landscape) and (min-width: 540px) {
+    .desk-island-entry.island-entry { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .desk-island-mode .goal-chooser .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-height: 650px) and (min-width: 540px) {
+    .desk-island-entry .passport h2 { line-height: 1.2; margin: 7px 0; }
+    .desk-island-entry .passport h2 + p,
+    .desk-island-entry .resident-button small { display: none; }
+    .desk-island-entry .resident-avatar.villager { width: 54px; height: 54px; }
 }

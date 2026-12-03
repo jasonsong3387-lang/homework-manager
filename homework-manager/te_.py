@@ -276,13 +276,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     <link rel="stylesheet" href="/island-assets/island.css?v=3">
     <link rel="stylesheet" href="/island-assets/villagers.css?v=4">
     <link rel="stylesheet" href="/island-assets/journey.css?v=3">
-    <link rel="stylesheet" href="/island-assets/home-desk.css?v=10">
-    <script src="/island-assets/home-desk.js?v=12"></script>
+    <link rel="stylesheet" href="/island-assets/home-desk.css?v=11">
+    <script src="/island-assets/home-desk.js?v=13"></script>
 </head>
 <body class="min-h-screen pb-12 text-slate-800">
 
     <div id="app" v-cloak>
-      <div class="forest-world" :class="{ 'sunset-island': sunsetMode, 'desk-full-screen': tabletMode && deskVisible && !isAuthenticated }">
+      <div class="forest-world" :class="{ 'sunset-island': sunsetMode, 'desk-full-screen': tabletMode && deskVisible && !isAuthenticated, 'desk-island-mode': tabletMode && (!deskVisible || isAuthenticated) }">
         <div v-if="celebrating" class="leaf-celebration" aria-hidden="true"><span v-for="n in 16" :key="n" :style="{ '--i': n }">{{ n % 3 === 0 ? '✦' : '🍃' }}</span></div>
         <template v-if="!isAuthenticated">
         <home-desk v-if="tabletMode && deskVisible" :children="childNames" :initial-child="selectedChild"
@@ -327,7 +327,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 <p class="passport-footnote">🌼 잘하는 것보다, 스스로 해보는 게 멋진 거야.</p>
             </div>
             <span class="entry-footer">OUR COZY LITTLE FOREST · 오늘도 만나서 반가워</span>
-            <button v-if="tabletMode" type="button" class="desk-switch" @click="returnToDoor">🏡 우리 집 현관 ↑</button>
         </section>
         </template>
 
@@ -350,7 +349,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     </button>
                 </div>
                 <button @click="goHome" class="chooser-back">← 주민 선택으로 돌아가기</button>
-                <button v-if="tabletMode" type="button" class="desk-switch" @click="returnToDoor">🏡 우리 집 현관 ↑</button>
             </div>
         </section>
 
@@ -774,12 +772,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     <button class="journal-more" @click="showJournalArchive = !showJournalArchive" :aria-expanded="showJournalArchive">{{ showJournalArchive ? '이전 기록 접기 ↑' : '이전 기록 더보기 ↓' }} <span>{{ olderJournalCount }}건</span></button>
                 </div>
             </section>
-            <footer class="forest-footer"><div class="footer-friends" aria-hidden="true"><span class="villager lolly"></span><span class="footer-tree">🌳</span><span class="villager raymond"></span></div>🌿 <strong>지유와 지안의 스스로 숲</strong><span>오늘의 작은 노력도, 모두 소중해.</span><span class="footer-postmark">MADE WITH LOVE · FOR OUR LITTLE ISLANDERS</span>
-                <button v-if="tabletMode" type="button" class="desk-switch" @click="returnToDoor">🏡 우리 집 현관 ↑</button>
-            </footer>
+            <footer class="forest-footer"><div class="footer-friends" aria-hidden="true"><span class="villager lolly"></span><span class="footer-tree">🌳</span><span class="villager raymond"></span></div>🌿 <strong>지유와 지안의 스스로 숲</strong><span>오늘의 작은 노력도, 모두 소중해.</span><span class="footer-postmark">MADE WITH LOVE · FOR OUR LITTLE ISLANDERS</span></footer>
         </main>
         </Transition>
         </div>
+        <nav v-if="tabletMode && (!deskVisible || isAuthenticated)" class="desk-return-dock" aria-label="태블릿 화면 이동">
+            <button type="button" class="desk-switch" @click="returnToDoor">🏡 우리 집 현관 ↑</button>
+        </nav>
       </div>
     </div>
     <script>

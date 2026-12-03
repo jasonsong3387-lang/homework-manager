@@ -475,7 +475,7 @@
                                 </button>
                             </template>
                         </div>
-                        <button type="button" class="desk-today" :disabled="busy" @click="selectDay(today)">오늘로 돌아가기</button>
+                        <button v-if="adminToken" type="button" class="desk-today" :disabled="busy" @click="selectDay(today)">오늘로 돌아가기</button>
                     </section>
                     <section class="desk-day">
                         <h3>{{ selectedDay === today ? '오늘 할 일' : '이날의 일정' }} <small>{{ dayLabel }}</small></h3>
@@ -519,6 +519,7 @@
                 </div>
                 <div v-if="!adminToken" class="desk-navigation-footer">
                     <button type="button" class="desk-switch" @click="$emit('open-island')">숙제방·미래투자 로그인으로 ↓</button>
+                    <button type="button" class="desk-today" :disabled="busy" @click="selectDay(today)">오늘로 돌아가기</button>
                 </div>
             </section>`
     };
