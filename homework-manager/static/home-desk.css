@@ -105,14 +105,23 @@
     border-top: 1px solid #d6dfc1;
 }
 .desk-return-dock .desk-switch { margin: 0; font-size: .95rem; }
+.desk-header-return {
+    min-height: 36px;
+    padding: 6px 12px;
+    border: 1px solid #c7d5b6;
+    border-radius: 999px;
+    background: #e9eed6;
+    color: #365940;
+    font-weight: 800;
+    white-space: nowrap;
+}
 .desk-island-entry.island-entry, .desk-island-mode .goal-chooser {
     min-height: calc(100dvh - var(--desk-dock-height));
 }
 .desk-island-entry.island-entry { padding: 18px max(3vw, 12px) 28px; gap: 16px; }
 .desk-island-entry .entry-story { padding-bottom: 0; }
 .desk-island-entry .entry-footer { bottom: 8px; }
-.desk-island-mode .island-dashboard { padding-bottom: var(--desk-dock-height); }
-.desk-island-mode :is(input, button, a) { scroll-margin-bottom: var(--desk-dock-height); }
+.desk-island-mode :is(.island-entry, .goal-chooser) :is(input, button, a) { scroll-margin-bottom: var(--desk-dock-height); }
 .home-desk button:disabled { opacity: .65; cursor: default; transform: none; }
 @media (max-width: 1100px) { .home-desk { margin-inline: 12px; } }
 @media (max-width: 650px) {
@@ -168,7 +177,7 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
     font-size: .9rem;
 }
 .desk-tablet .desk-heading h2 { font-size: clamp(26px, 4.4vw, 36px); line-height: 1.2; }
-.desk-tablet .desk-door-cards { margin: 8px 0 14px; gap: 8px; }
+.desk-tablet .desk-door-cards { margin: 8px 0 20px; gap: 8px; }
 .desk-tablet .desk-door-card { padding: 8px; border-radius: 12px; }
 .desk-tablet .desk-door-card h3 { margin-bottom: 4px; font-size: 19px; line-height: 1.25; }
 .desk-tablet .desk-actions { gap: 5px; }
@@ -181,7 +190,7 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 12px;
-    padding-top: 13px;
+    padding-top: 16px;
     border-top: 1px solid #d6dfc1;
 }
 .desk-tablet .desk-calendar-label { color: #355a42; font-size: 1rem; }
@@ -236,7 +245,7 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
         grid-template-rows: minmax(min-content, 1fr);
         min-height: min-content;
     }
-    .desk-tablet .desk-toolbar { padding-top: 8px; }
+    .desk-tablet .desk-toolbar { padding-top: 10px; }
     .desk-tablet .desk-planner { margin-top: 7px; }
     .desk-tablet .desk-month { gap: 4px; }
     .desk-tablet .desk-month h3 { font-size: 1.15rem; text-align: center; }
@@ -250,7 +259,7 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
 }
 @media (max-height: 650px) and (min-width: 760px) {
     .desk-tablet .desk-heading h2 { font-size: 29px; }
-    .desk-tablet .desk-door-cards { margin-block: 4px 7px; }
+    .desk-tablet .desk-door-cards { margin-block: 4px 10px; }
     .desk-tablet .desk-door-card {
         display: grid;
         grid-template-columns: auto minmax(0, 1fr);

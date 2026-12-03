@@ -276,7 +276,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     <link rel="stylesheet" href="/island-assets/island.css?v=3">
     <link rel="stylesheet" href="/island-assets/villagers.css?v=4">
     <link rel="stylesheet" href="/island-assets/journey.css?v=3">
-    <link rel="stylesheet" href="/island-assets/home-desk.css?v=13">
+    <link rel="stylesheet" href="/island-assets/home-desk.css?v=14">
     <script src="/island-assets/home-desk.js?v=14"></script>
 </head>
 <body class="min-h-screen pb-12 text-slate-800">
@@ -383,6 +383,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                         처음 화면
                     </button>
                     <button @click="toggleSunset" class="ambience-button" :aria-pressed="sunsetMode" :aria-label="sunsetMode ? '햇살 분위기로 바꾸기' : '노을빛 분위기로 바꾸기'">{{ sunsetMode ? '☀️ 햇살' : '🌅 노을빛' }}</button>
+                    <button v-if="tabletMode" type="button" class="desk-header-return" @click="returnToDoor">🏡 우리 집 현관</button>
                 </div>
             </div>
         </header>
@@ -776,7 +777,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         </main>
         </Transition>
         </div>
-        <nav v-if="tabletMode && (!deskVisible || isAuthenticated)" class="desk-return-dock" aria-label="태블릿 화면 이동">
+        <nav v-if="tabletMode && ((!isAuthenticated && !deskVisible) || (isAuthenticated && showGoalChooser))"
+             class="desk-return-dock" aria-label="태블릿 화면 이동">
             <button type="button" class="desk-switch" @click="returnToDoor">🏡 우리 집 현관 ↑</button>
         </nav>
       </div>
