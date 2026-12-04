@@ -177,18 +177,18 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
     font-size: .9rem;
 }
 .desk-tablet .desk-heading h2 { font-size: clamp(26px, 4.4vw, 36px); line-height: 1.2; }
-.desk-tablet .desk-door-cards { margin: 8px 0 20px; gap: 8px; }
-.desk-tablet .desk-door-card { padding: 8px; border-radius: 12px; }
+.desk-tablet .desk-door-cards { margin: 10px 0 28px; gap: 8px; }
+.desk-tablet .desk-door-card { padding: 10px; border-radius: 14px; }
 .desk-tablet .desk-door-card h3 {
     margin-bottom: 5px;
     color: #294934;
-    font-size: 21px;
+    font-size: 23px;
     font-weight: 900;
     line-height: 1.25;
 }
 .desk-tablet .desk-actions { gap: 5px; }
-.desk-tablet .desk-actions button { min-height: 54px; padding: 5px 3px; border-radius: 12px; box-shadow: none; }
-.desk-tablet .desk-actions strong { color: #304738; font-size: clamp(15px, 2.4vw, 19px); font-weight: 900; }
+.desk-tablet .desk-actions button { min-height: 66px; padding: 6px 3px; border-radius: 12px; box-shadow: none; }
+.desk-tablet .desk-actions strong { color: #304738; font-size: clamp(16px, 2.6vw, 21px); font-weight: 900; }
 .desk-tablet .desk-children { gap: 5px; margin: 0; }
 .desk-tablet .desk-children button { padding: 4px 11px; font-size: .9rem; }
 .desk-tablet .desk-toolbar {
@@ -222,7 +222,7 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
     color: #fff;
     font-size: clamp(.9rem, 2.5vw, 1.05rem);
 }
-.desk-overview { padding-top: 10px; border-top: 1px solid #d6dfc1; }
+.desk-overview { padding-top: 13px; border-top: 1px solid #d6dfc1; }
 .desk-overview > h3 { margin-bottom: 8px; font-size: clamp(1.25rem, 4vw, 1.65rem); font-weight: 900; }
 .desk-today-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .desk-today-card {
@@ -247,28 +247,51 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
 .desk-today-card-heading span { font-size: .9rem; font-weight: 800; }
 .desk-today-remaining { color: #922b29; }
 .desk-today-empty { padding: 10px 3px; color: #506050; }
-.desk-today-card .desk-task-list { display: grid; gap: 6px; }
+.desk-today-items { container-type: inline-size; }
+.desk-today-card .desk-task-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .desk-today-card .desk-task-list li {
-    gap: 0 5px;
-    min-height: 50px;
-    padding: 0 6px;
+    display: flex;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 0;
+    min-width: 0;
+    padding: 0 6px 2px;
     border: 1px solid #e2b7ae;
     border-inline-start: 4px solid #b8463c;
     border-radius: 11px;
     background: #ffefeb;
     color: #8a2525;
 }
+.desk-today-card .desk-task-list li:has(.desk-reward-form) { grid-column: 1 / -1; }
 .desk-today-card .desk-task-list li.done {
     border-color: #d2d7d6;
     border-inline-start-color: #838c8a;
     background: #e9edec;
     color: #535d5b;
 }
-.desk-today-card .desk-task-check { min-height: 48px; font-size: clamp(1rem, 2.4vw, 1.2rem); font-weight: 900; }
+.desk-today-card .desk-task-list .desk-task-check {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding-block: 4px;
+    font-size: clamp(1rem, 2.15vw, 1.16rem);
+    font-weight: 900;
+    line-height: 1.3;
+    word-break: keep-all;
+}
 .desk-today-card .desk-task-check > :first-child { flex: 0 0 auto; font-size: 1.1em; }
-.desk-today-card .desk-reward-toggle { padding-inline: 3px; color: #304e3d; cursor: pointer; }
+.desk-today-card .desk-reward-toggle { min-height: 32px; gap: 4px; color: #304e3d; cursor: pointer; }
 .desk-today-card .desk-reward-toggle input { width: 18px; height: 18px; min-height: 0; }
-.desk-today-card .desk-reward-state { font-size: .78rem; }
+.desk-today-card .desk-reward-state { align-self: flex-start; margin: 3px 0; font-size: .78rem; }
+.desk-today-card .desk-reward-form { flex: 0 0 auto; }
+
+@container (min-width: 210px) {
+    .desk-today-card .desk-task-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .desk-today-card .desk-task-wide { grid-column: span 2; }
+}
+@container (min-width: 350px) {
+    .desk-today-card .desk-task-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 
 @media (min-width: 540px) {
     .desk-tablet .desk-board-content:not(:has(.desk-registration-panel)) { display: flex; flex-direction: column; }
@@ -300,11 +323,11 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
     .desk-tablet .desk-month-grid button { overflow: hidden; }
     .desk-tablet .desk-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .desk-tablet .desk-actions button { display: flex; align-items: center; justify-content: center; }
-    .desk-tablet .desk-actions button > span { font-size: 21px; }
+    .desk-tablet .desk-actions button > span { font-size: 24px; }
 }
 @media (min-width: 540px) and (max-width: 699px) {
     .desk-tablet .desk-actions button { flex-direction: column; gap: 1px; }
-    .desk-tablet .desk-actions strong { font-size: 16px; }
+    .desk-tablet .desk-actions strong { font-size: 18px; }
     .desk-tablet .desk-actions button > span { line-height: 1; }
 }
 @media (min-width: 700px) {
@@ -330,19 +353,19 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
 }
 @media (max-height: 650px) and (min-width: 760px) {
     .desk-tablet .desk-heading h2 { font-size: 29px; }
-    .desk-tablet .desk-door-cards { margin-block: 4px 10px; }
+    .desk-tablet .desk-door-cards { margin-block: 7px 22px; }
     .desk-tablet .desk-door-card {
         display: grid;
         grid-template-columns: auto minmax(0, 1fr);
         align-items: center;
         gap: 6px;
-        padding: 4px 6px;
+        padding: 6px 8px;
     }
-    .desk-tablet .desk-door-card h3 { margin: 0; font-size: 19px; }
+    .desk-tablet .desk-door-card h3 { margin: 0; font-size: 21px; }
     .desk-tablet .desk-door-feedback { grid-column: 1 / -1; margin-top: 0; }
-    .desk-tablet .desk-actions button { gap: 2px; min-height: 50px; white-space: nowrap; }
-    .desk-tablet .desk-actions button > span { font-size: 17px; }
-    .desk-tablet .desk-actions strong { font-size: 17px; }
+    .desk-tablet .desk-actions button { gap: 3px; min-height: 62px; white-space: nowrap; }
+    .desk-tablet .desk-actions button > span { font-size: 20px; }
+    .desk-tablet .desk-actions strong { font-size: 18px; }
     .desk-tablet .desk-calendar { padding: 6px; }
     .desk-tablet .desk-month button { min-height: 32px; }
 }

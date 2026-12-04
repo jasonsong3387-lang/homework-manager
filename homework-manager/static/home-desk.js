@@ -43,7 +43,7 @@
         },
         template: `
             <ul class="desk-task-list">
-                <li v-for="task in tasks" :key="task.id" :class="{done: task.done}">
+                <li v-for="task in tasks" :key="task.id" :class="{ done: task.done, 'desk-task-wide': task.title.length >= 16 }">
                     <button v-if="actionable" type="button" class="desk-task-check" :aria-pressed="task.done"
                         :disabled="busy" @click="$emit('check', task)">
                         <span aria-hidden="true">{{ task.done ? '✓' : '○' }}</span><span>{{ task.title }}</span>
