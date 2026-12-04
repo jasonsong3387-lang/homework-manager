@@ -57,6 +57,7 @@
 .desk-hint { margin: 12px 0; font-size: .85rem; }
 .desk-task-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 3px 0; border-bottom: 1px dashed #e2e5d1; font-size: .9rem; overflow-wrap: anywhere; }
 .desk-task-list li > :first-child { flex: 1 1 85px; min-width: 0; text-align: left; }
+.desk-task-check { display: flex; align-items: center; gap: 6px; }
 .desk-task-list small { flex-shrink: 0; font-size: .7rem; }
 .desk-task-list .desk-reward-button, .desk-reward-state { flex-shrink: 0; padding: 5px 8px; border-radius: 9px; background: #e1eed7; color: #3a643f; font-size: .73rem; font-weight: 800; }
 .desk-task-list .desk-remove { color: #8b463d; }
@@ -168,7 +169,7 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
     border-top: 1px solid #d6dfc1;
     background: #fffdf0;
 }
-.desk-navigation-footer .desk-switch { margin: 0; font-size: .95rem; }
+.desk-navigation-footer .desk-switch { margin: 0 0 0 auto; font-size: .95rem; }
 .desk-navigation-footer .desk-today {
     background: #f2eddb;
     color: #395741;
@@ -214,10 +215,69 @@ body:has(.desk-full-screen) { padding-bottom: 0; }
 .desk-tablet .desk-hint { margin: 5px 0 7px; font-size: .85rem; }
 .desk-tablet .desk-group-empty { padding: 6px 8px; }
 .desk-tablet .desk-message { margin-top: 6px; padding: 5px 8px; }
+.desk-heading .desk-calendar-toggle {
+    flex-shrink: 0;
+    min-height: 48px;
+    padding: 8px clamp(9px, 2vw, 16px);
+    border-radius: 13px;
+    background: #395e45;
+    color: #fff;
+    font-size: clamp(.9rem, 2.5vw, 1.05rem);
+}
+.desk-overview { padding-top: 10px; border-top: 1px solid #d6dfc1; }
+.desk-overview > h3 { margin-bottom: 8px; font-size: clamp(1.25rem, 4vw, 1.65rem); font-weight: 900; }
+.desk-today-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.desk-today-card {
+    min-width: 0;
+    padding: clamp(7px, 1.5vw, 12px);
+    border: 1px solid #d1dec0;
+    border-radius: 14px;
+    background: #f8faef;
+}
+.desk-today-card:nth-child(even) { border-color: #cbdcdf; background: #f3f7f8; }
+.desk-today-card-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 3px 7px;
+    margin-bottom: 7px;
+}
+.desk-today-card h4 { color: #294934; font-size: clamp(1.05rem, 3vw, 1.4rem); font-weight: 900; }
+.desk-today-card-heading span { font-size: .9rem; font-weight: 800; }
+.desk-today-remaining { color: #922b29; }
+.desk-today-empty { padding: 10px 3px; color: #506050; }
+.desk-today-card .desk-task-list { display: grid; gap: 6px; }
+.desk-today-card .desk-task-list li {
+    gap: 0 5px;
+    min-height: 50px;
+    padding: 0 6px;
+    border: 1px solid #e2b7ae;
+    border-inline-start: 4px solid #b8463c;
+    border-radius: 11px;
+    background: #ffefeb;
+    color: #8a2525;
+}
+.desk-today-card .desk-task-list li.done {
+    border-color: #d2d7d6;
+    border-inline-start-color: #838c8a;
+    background: #e9edec;
+    color: #535d5b;
+}
+.desk-today-card .desk-task-check { min-height: 48px; font-size: clamp(1rem, 2.4vw, 1.2rem); font-weight: 900; }
+.desk-today-card .desk-task-check > :first-child { flex: 0 0 auto; font-size: 1.1em; }
+.desk-today-card .desk-reward-toggle { padding-inline: 3px; color: #304e3d; cursor: pointer; }
+.desk-today-card .desk-reward-toggle input { width: 18px; height: 18px; min-height: 0; }
+.desk-today-card .desk-reward-state { font-size: .78rem; }
 
 @media (min-width: 540px) {
     .desk-tablet .desk-board-content:not(:has(.desk-registration-panel)) { display: flex; flex-direction: column; }
-    .desk-tablet .desk-board-content:not(:has(.desk-registration-panel)) > :not(.desk-planner) { flex-shrink: 0; }
+    .desk-tablet .desk-board-content:not(:has(.desk-registration-panel)) > :not(.desk-planner, .desk-overview) { flex-shrink: 0; }
+    .desk-overview { flex: 1; min-height: 195px; display: flex; flex-direction: column; }
+    .desk-today-columns { flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
+    .desk-today-card { display: flex; flex-direction: column; min-height: 0; }
+    .desk-today-card-heading { flex-shrink: 0; }
+    .desk-today-items { overflow-y: auto; overscroll-behavior-y: contain; padding: 2px 3px; }
     .desk-tablet .desk-board-content:not(:has(.desk-registration-panel)) .desk-planner {
         flex: 1;
         grid-template-rows: minmax(0, 1fr);

@@ -276,8 +276,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     <link rel="stylesheet" href="/island-assets/island.css?v=3">
     <link rel="stylesheet" href="/island-assets/villagers.css?v=4">
     <link rel="stylesheet" href="/island-assets/journey.css?v=3">
-    <link rel="stylesheet" href="/island-assets/home-desk.css?v=15">
-    <script src="/island-assets/home-desk.js?v=15"></script>
+    <link rel="stylesheet" href="/island-assets/home-desk.css?v=16">
+    <script src="/island-assets/home-desk.js?v=16"></script>
 </head>
 <body class="min-h-screen pb-12 text-slate-800">
 

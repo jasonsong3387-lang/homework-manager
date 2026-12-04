@@ -10,8 +10,69 @@
     const eventTime = new Intl.DateTimeFormat('ko-KR', {
         timeZone: 'Asia/Seoul', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
     });
+    const DeskTaskList = {
+        props: { tasks: Array, actionable: Boolean, busy: Boolean },
+        emits: ['check', 'reward'],
+        data() {
+            return { rewardItem: null, rewardGoal: 'A', rewardAmount: '' };
+        },
+        computed: {
+            rewardValid() {
+                const amount = Number(this.rewardAmount);
+                return Number.isInteger(amount) && amount >= 1 && amount <= 1000000;
+            }
+        },
+        watch: {
+            tasks(tasks) {
+                if (this.rewardItem !== null && !tasks.some(task => task.id === this.rewardItem && !task.reward_status)) {
+                    this.rewardItem = null;
+                }
+            }
+        },
+        methods: {
+            chooseReward(task, checked) {
+                this.rewardItem = checked ? task.id : null;
+                this.rewardGoal = 'A';
+                this.rewardAmount = '';
+                if (checked && !task.done) this.$emit('check', task);
+            },
+            sendReward(task) {
+                if (!this.rewardValid || !task.done || this.busy) return;
+                this.$emit('reward', task, this.rewardGoal, Number(this.rewardAmount));
+            }
+        },
+        template: `
+            <ul class="desk-task-list">
+                <li v-for="task in tasks" :key="task.id" :class="{done: task.done}">
+                    <button v-if="actionable" type="button" class="desk-task-check" :aria-pressed="task.done"
+                        :disabled="busy" @click="$emit('check', task)">
+                        <span aria-hidden="true">{{ task.done ? '✓' : '○' }}</span><span>{{ task.title }}</span>
+                    </button>
+                    <span v-else>{{ task.title }}</span>
+                    <small v-if="task.reward_status" class="desk-reward-state">{{ task.reward_status === 'approved' ? '승인 완료' : '승인 대기' }}</small>
+                    <label v-else-if="actionable" class="desk-reward-toggle">
+                        <input type="checkbox" :checked="rewardItem === task.id" :disabled="busy"
+                            :aria-label="task.title + ' 보상 요청'" @change="chooseReward(task, $event.target.checked)">
+                        보상 요청
+                    </label>
+                    <form v-if="actionable && !task.reward_status && rewardItem === task.id" class="desk-form desk-reward-form" @submit.prevent="sendReward(task)">
+                        <label>보상 종류
+                            <select v-model="rewardGoal" :disabled="busy">
+                                <option value="A">숙제방 시간</option>
+                                <option value="B">미래투자 포인트</option>
+                            </select>
+                        </label>
+                        <label>{{ rewardGoal === 'B' ? '요청할 포인트' : '요청할 시간(분)' }}
+                            <input v-model="rewardAmount" type="number" inputmode="numeric" min="1" max="1000000" step="1" required :disabled="busy">
+                        </label>
+                        <button type="submit" class="desk-primary" :disabled="busy || !task.done || !rewardValid">승인 요청 보내기</button>
+                    </form>
+                </li>
+            </ul>`
+    };
 
     window.HomeDesk = {
+        components: { DeskTaskList },
         props: { children: Array, initialChild: String, adminToken: String },
         emits: ['choose-child', 'close', 'open-island'],
         data() {
@@ -19,9 +80,10 @@
             return {
                 child: this.initialChild || '', selectedDay: today, today, days: {}, history: [],
                 loading: false, busy: false, message: '',
+                showCalendar: !!this.adminToken, todayByChild: {}, checklistDay: '',
                 fetchVersion: 0, dayTitle: '', weeklyTitle: '', selectedWeekdays: [], rules: [],
                 scheduleEditor: '', registrationDay: today, editingDate: null,
-                editingRule: null, rewardItem: null, rewardGoal: 'A', rewardAmount: '',
+                editingRule: null,
                 timer: null,
                 doorStatus: {}, undoTimers: new Map(),
                 weekdays, actions: [
@@ -65,9 +127,12 @@
                     { key: 'date', label: '이 날짜에만 하는 일', tasks: this.dayTasks.filter(task => !task.weekly) }
                 ];
             },
-            rewardValid() {
-                const amount = Number(this.rewardAmount);
-                return Number.isInteger(amount) && amount > 0 && amount <= 1000000;
+            todayCards() {
+                return this.doorChildren.map(name => {
+                    const tasks = this.checklistDay === this.today ? this.todayByChild[name] || [] : [];
+                    return { name, tasks: [...tasks].sort((a, b) => Number(a.done) - Number(b.done)),
+                        remaining: tasks.filter(task => !task.done).length };
+                });
             }
         },
         watch: {
@@ -83,8 +148,7 @@
             monthKey() {
                 this.days = {};
                 this.load();
-            },
-            selectedDay() { this.resetReward(); }
+            }
         },
         mounted() {
             if (this.child) this.load();
@@ -108,7 +172,6 @@
                 this.days = {};
                 this.history = [];
                 this.rules = [];
-                this.resetReward();
                 this.fetchVersion++;
                 this.loading = false;
                 this.message = '';
@@ -148,14 +211,27 @@
                 return result;
             },
             async load() {
-                if (!this.child) return;
+                if (!this.child && !this.doorChildren.length) return;
                 const version = ++this.fetchVersion;
                 this.loading = true;
-                const query = new URLSearchParams({
-                    child: this.child, month: this.monthKey + '-01', family: !!this.adminToken,
-                    manage: this.scheduleEditor === 'weekly'
-                });
                 try {
+                    if (!this.showCalendar) {
+                        const day = this.today;
+                        const schedules = await Promise.all(this.doorChildren.map(async name => {
+                            const query = new URLSearchParams({ child: name, month: day });
+                            const result = await this.api('/month?' + query);
+                            return [name, result.days[day] || []];
+                        }));
+                        if (version === this.fetchVersion) {
+                            this.todayByChild = Object.fromEntries(schedules);
+                            this.checklistDay = day;
+                        }
+                        return;
+                    }
+                    const query = new URLSearchParams({
+                        child: this.child, month: this.monthKey + '-01', family: !!this.adminToken,
+                        manage: this.scheduleEditor === 'weekly'
+                    });
                     const result = await this.api('/month?' + query);
                     if (version !== this.fetchVersion) return;
                     this.days = result.days;
@@ -167,6 +243,15 @@
                 } finally {
                     if (version === this.fetchVersion) this.loading = false;
                 }
+            },
+            async toggleCalendar() {
+                if (this.busy) return;
+                this.showCalendar = !this.showCalendar;
+                this.scheduleEditor = '';
+                this.message = '';
+                await this.$nextTick();
+                this.$refs.boardContent?.scrollTo({ top: 0, behavior: 'instant' });
+                await this.load();
             },
             async run(action) {
                 if (this.busy) return;
@@ -220,29 +305,10 @@
                     }
                 }
             },
-            check(task) {
+            check(task, child = this.child, day = this.selectedDay) {
                 return this.run(() => this.api('/check', 'POST', {
-                    child: this.child, day: this.selectedDay, item: task.id, done: !task.done
+                    child, day, item: task.id, done: !task.done
                 }));
-            },
-            resetReward() {
-                this.rewardItem = null;
-                this.rewardGoal = 'A';
-                this.rewardAmount = '';
-            },
-            async chooseReward(task, checked) {
-                this.resetReward();
-                if (!checked) return;
-                if (task.done) {
-                    this.rewardItem = task.id;
-                    return;
-                }
-                await this.run(async () => {
-                    await this.api('/check', 'POST', {
-                        child: this.child, day: this.selectedDay, item: task.id, done: true
-                    });
-                    this.rewardItem = task.id;
-                });
             },
             resetWeekly() {
                 this.editingRule = null;
@@ -302,14 +368,11 @@
                 await this.$nextTick();
                 this.$refs.weeklyTitle?.focus();
             },
-            requestReward(task) {
-                if (!task.done || this.rewardItem !== task.id || !this.rewardValid) return;
+            requestReward(task, goalType, amount, child = this.child, day = this.selectedDay) {
                 return this.run(async () => {
                     await this.api('/reward', 'POST', {
-                        child: this.child, item: task.id, day: this.selectedDay,
-                        goal_type: this.rewardGoal, amount: Number(this.rewardAmount)
+                        child, item: task.id, day, goal_type: goalType, amount
                     });
-                    this.resetReward();
                     this.message = '보상을 요청했어요. 엄빠의 승인을 기다리고 있어요.';
                 });
             },
@@ -365,6 +428,10 @@
                 <div class="desk-heading">
                     <h2>{{ adminToken ? '🏡 현관 기록과 일정 관리' : '🏡 우리 집 현관' }}</h2>
                     <button v-if="adminToken" type="button" @click="$emit('close')" :disabled="busy">닫기</button>
+                    <button v-else type="button" class="desk-calendar-toggle" :disabled="busy"
+                        :aria-expanded="showCalendar" @click="toggleCalendar">
+                        {{ showCalendar ? '← 오늘 할 일 보기' : '📅 달력 보기' }}
+                    </button>
                 </div>
                 <div v-if="!adminToken" class="desk-door-cards" aria-label="아이별 현관 기록">
                     <section v-for="name in doorChildren" :key="name" class="desk-door-card">
@@ -383,6 +450,27 @@
                         </div>
                     </section>
                 </div>
+                <p v-if="message" class="desk-message" role="status">{{ message }}</p>
+                <section v-if="!showCalendar" class="desk-overview" aria-labelledby="desk-today-heading">
+                    <h3 id="desk-today-heading">오늘 할 일</h3>
+                    <div class="desk-today-columns">
+                        <section v-for="card in todayCards" :key="card.name" class="desk-today-card" :aria-label="card.name + ' 오늘 할 일'">
+                            <div class="desk-today-card-heading">
+                                <h4>{{ card.name }}</h4>
+                                <span v-if="card.tasks.length" :class="{ 'desk-today-remaining': card.remaining }">
+                                    {{ card.remaining ? card.remaining + '개 남음' : '모두 완료 ✓' }}
+                                </span>
+                            </div>
+                            <div class="desk-today-items">
+                                <desk-task-list v-if="card.tasks.length" :key="today" :tasks="card.tasks" actionable :busy="busy"
+                                    @check="task => check(task, card.name, today)"
+                                    @reward="(task, goal, amount) => requestReward(task, goal, amount, card.name, today)"></desk-task-list>
+                                <p v-else class="desk-today-empty">{{ loading && (checklistDay !== today || !(card.name in todayByChild)) ? '불러오는 중이에요.' : '오늘 등록된 할 일이 없어요.' }}</p>
+                            </div>
+                        </section>
+                    </div>
+                </section>
+                <template v-else>
                 <div class="desk-toolbar">
                 <div class="desk-children" aria-label="일정 아이 선택">
                     <strong v-if="!adminToken" class="desk-calendar-label">📅 아이별 일정</strong>
@@ -396,7 +484,6 @@
                         aria-controls="desk-date-panel" @click="openScheduleEditor('date')">＋ 특정 날짜 할 일 추가</button>
                 </div>
                 </div>
-                <p v-if="message" class="desk-message" role="status">{{ message }}</p>
                 <div v-if="history.length" class="desk-history">
                     <strong>{{ adminToken ? '최근 우리 집 기록' : '마지막 현관 기록' }}</strong>
                     <ul>
@@ -493,38 +580,15 @@
                             <h4>{{ group.label }}</h4>
                         </div>
                         <p v-if="child && !loading && !group.tasks.length" class="desk-group-empty">등록된 할 일이 없어요.</p>
-                        <ul v-if="group.tasks.length" class="desk-task-list">
-                            <li v-for="task in group.tasks" :key="task.id" :class="{done: task.done}">
-                                <button v-if="selectedDay === today" type="button" :aria-pressed="task.done" :disabled="busy"
-                                    @click="check(task)"><span aria-hidden="true">{{ task.done ? '✓' : '○' }}</span> {{ task.title }}</button>
-                                <span v-else>{{ task.title }}</span>
-                                <small v-if="task.reward_status === 'approved'" class="desk-reward-state">승인 완료</small>
-                                <small v-else-if="task.reward_status === 'pending'" class="desk-reward-state">승인 대기</small>
-                                <label v-else-if="selectedDay === today" class="desk-reward-toggle">
-                                    <input type="checkbox" :checked="rewardItem === task.id" :disabled="busy"
-                                        :aria-label="task.title + ' 보상 요청'" @change="chooseReward(task, $event.target.checked)">
-                                    보상 요청
-                                </label>
-                                <form v-if="task.done && !task.reward_status && rewardItem === task.id" class="desk-form desk-reward-form" @submit.prevent="requestReward(task)">
-                                    <label>어떤 보상을 요청할까요?
-                                        <select v-model="rewardGoal" :disabled="busy">
-                                            <option value="A">숙제방 시간</option>
-                                            <option value="B">미래투자 포인트</option>
-                                        </select>
-                                    </label>
-                                    <label>{{ rewardGoal === 'B' ? '요청할 포인트' : '요청할 시간(분)' }}
-                                        <input v-model="rewardAmount" type="number" inputmode="numeric" min="1" max="1000000" step="1" required :disabled="busy">
-                                    </label>
-                                    <button type="submit" class="desk-primary" :disabled="busy || !rewardValid">승인 요청 보내기</button>
-                                </form>
-                            </li>
-                        </ul>
+                        <desk-task-list v-if="group.tasks.length" :key="child + group.key + selectedDay" :tasks="group.tasks"
+                            :actionable="selectedDay === today" :busy="busy" @check="check" @reward="requestReward"></desk-task-list>
                         </section>
                     </section>
                 </div>
+                </template>
                 </div>
                 <div v-if="!adminToken" class="desk-navigation-footer">
-                    <button type="button" class="desk-today" :disabled="busy" @click="selectDay(today)">오늘로 돌아가기</button>
+                    <button v-if="showCalendar" type="button" class="desk-today" :disabled="busy" @click="selectDay(today)">오늘로 돌아가기</button>
                     <button type="button" class="desk-switch" @click="$emit('open-island')">숙제방·미래투자 로그인으로 ↓</button>
                 </div>
             </section>`
