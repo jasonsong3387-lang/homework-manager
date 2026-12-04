@@ -74,7 +74,7 @@
     window.HomeDesk = {
         components: { DeskTaskList },
         props: { children: Array, initialChild: String, adminToken: String },
-        emits: ['choose-child', 'close', 'open-island'],
+        emits: ['close', 'open-island'],
         data() {
             const today = currentDay();
             return {
@@ -142,9 +142,6 @@
                     if (!names?.includes(this.child)) this.selectChild(names?.[0] || '');
                 }
             },
-            initialChild(name) {
-                if (!this.adminToken && name !== this.child) this.selectChild(name);
-            },
             monthKey() {
                 this.days = {};
                 this.load();
@@ -178,6 +175,10 @@
             },
             selectChild(name) {
                 if (this.busy || this.child === name) return;
+                this.resetCalendar(name);
+                this.load();
+            },
+            resetCalendar(name) {
                 this.clearSelectedChildData();
                 this.child = name;
                 this.dayTitle = '';
@@ -185,8 +186,6 @@
                 this.resetWeekly();
                 this.scheduleEditor = '';
                 this.selectedDay = this.today;
-                if (!this.adminToken) this.$emit('choose-child', name);
-                this.load();
             },
             shiftMonth(offset) {
                 const [year, month] = this.monthKey.split('-').map(Number);
@@ -244,13 +243,24 @@
                     if (version === this.fetchVersion) this.loading = false;
                 }
             },
-            async toggleCalendar() {
+            async openCalendar(name) {
                 if (this.busy) return;
-                this.showCalendar = !this.showCalendar;
-                this.scheduleEditor = '';
-                this.message = '';
+                this.resetCalendar(name);
+                this.showCalendar = true;
                 await this.$nextTick();
                 this.$refs.boardContent?.scrollTo({ top: 0, behavior: 'instant' });
+                this.$refs.calendarBack?.focus();
+                await this.load();
+            },
+            async closeCalendar() {
+                if (this.busy) return;
+                const cardIndex = this.doorChildren.indexOf(this.child);
+                this.showCalendar = false;
+                this.scheduleEditor = '';
+                this.clearSelectedChildData();
+                await this.$nextTick();
+                this.$refs.boardContent?.scrollTo({ top: 0, behavior: 'instant' });
+                this.$refs.boardContent?.querySelector('#desk-calendar-' + cardIndex)?.focus();
                 await this.load();
             },
             async run(action) {
@@ -426,14 +436,12 @@
             <section class="home-desk" :class="{ 'desk-tablet': !adminToken }" id="home-desk" aria-label="현관 보드">
                 <div ref="boardContent" class="desk-board-content">
                 <div class="desk-heading">
-                    <h2>{{ adminToken ? '🏡 현관 기록과 일정 관리' : '🏡 우리 집 현관' }}</h2>
+                    <h2>{{ adminToken ? '🏡 현관 기록과 일정 관리' : showCalendar ? child + ' 달력' : '🏡 우리 집 현관' }}</h2>
                     <button v-if="adminToken" type="button" @click="$emit('close')" :disabled="busy">닫기</button>
-                    <button v-else type="button" class="desk-calendar-toggle" :disabled="busy"
-                        :aria-expanded="showCalendar" @click="toggleCalendar">
-                        {{ showCalendar ? '← 오늘 할 일 보기' : '📅 달력 보기' }}
-                    </button>
+                    <button v-else-if="showCalendar" ref="calendarBack" type="button" class="desk-calendar-toggle"
+                        :disabled="busy" @click="closeCalendar">← 오늘 할 일로</button>
                 </div>
-                <div v-if="!adminToken" class="desk-door-cards" aria-label="아이별 현관 기록">
+                <div v-if="!showCalendar" class="desk-door-cards" aria-label="아이별 현관 기록">
                     <section v-for="name in doorChildren" :key="name" class="desk-door-card">
                         <h3>{{ name }}</h3>
                         <div class="desk-actions">
@@ -454,12 +462,16 @@
                 <section v-if="!showCalendar" class="desk-overview" aria-labelledby="desk-today-heading">
                     <h3 id="desk-today-heading">오늘 할 일</h3>
                     <div class="desk-today-columns">
-                        <section v-for="card in todayCards" :key="card.name" class="desk-today-card" :aria-label="card.name + ' 오늘 할 일'">
+                        <section v-for="(card, index) in todayCards" :key="card.name" class="desk-today-card" :aria-label="card.name + ' 오늘 할 일'">
                             <div class="desk-today-card-heading">
-                                <h4>{{ card.name }}</h4>
-                                <span v-if="card.tasks.length" :class="{ 'desk-today-remaining': card.remaining }">
-                                    {{ card.remaining ? card.remaining + '개 남음' : '모두 완료 ✓' }}
-                                </span>
+                                <div class="desk-today-card-summary">
+                                    <h4>{{ card.name }}</h4>
+                                    <span v-if="card.tasks.length" :class="{ 'desk-today-remaining': card.remaining }">
+                                        {{ card.remaining ? card.remaining + '개 남음' : '모두 완료 ✓' }}
+                                    </span>
+                                </div>
+                                <button :id="'desk-calendar-' + index" type="button" class="desk-calendar-toggle"
+                                    :aria-label="card.name + ' 달력 보기'" :disabled="busy" @click="openCalendar(card.name)">📅 달력 보기</button>
                             </div>
                             <div class="desk-today-items">
                                 <desk-task-list v-if="card.tasks.length" :key="today" :tasks="card.tasks" actionable :busy="busy"
@@ -472,8 +484,7 @@
                 </section>
                 <template v-else>
                 <div class="desk-toolbar">
-                <div class="desk-children" aria-label="일정 아이 선택">
-                    <strong v-if="!adminToken" class="desk-calendar-label">📅 아이별 일정</strong>
+                <div v-if="adminToken" class="desk-children" aria-label="일정 아이 선택">
                     <button v-for="name in children" :key="name" type="button" :aria-pressed="name === child"
                         :disabled="busy" @click="selectChild(name)">{{ name }}</button>
                 </div>
@@ -589,7 +600,7 @@
                 </div>
                 <div v-if="!adminToken" class="desk-navigation-footer">
                     <button v-if="showCalendar" type="button" class="desk-today" :disabled="busy" @click="selectDay(today)">오늘로 돌아가기</button>
-                    <button type="button" class="desk-switch" @click="$emit('open-island')">숙제방·미래투자 로그인으로 ↓</button>
+                    <button v-else type="button" class="desk-switch" @click="$emit('open-island')">숙제방·미래투자 로그인으로 ↓</button>
                 </div>
             </section>`
     };

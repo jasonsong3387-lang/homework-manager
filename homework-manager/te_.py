@@ -276,8 +276,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     <link rel="stylesheet" href="/island-assets/island.css?v=3">
     <link rel="stylesheet" href="/island-assets/villagers.css?v=4">
     <link rel="stylesheet" href="/island-assets/journey.css?v=3">
-    <link rel="stylesheet" href="/island-assets/home-desk.css?v=16">
-    <script src="/island-assets/home-desk.js?v=16"></script>
+    <link rel="stylesheet" href="/island-assets/home-desk.css?v=17">
+    <script src="/island-assets/home-desk.js?v=17"></script>
 </head>
 <body class="min-h-screen pb-12 text-slate-800">
 
@@ -286,7 +286,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         <div v-if="celebrating" class="leaf-celebration" aria-hidden="true"><span v-for="n in 16" :key="n" :style="{ '--i': n }">{{ n % 3 === 0 ? '✦' : '🍃' }}</span></div>
         <template v-if="!isAuthenticated">
         <home-desk v-if="tabletMode && deskVisible" :children="childNames" :initial-child="selectedChild"
-            @choose-child="selectedChild = $event" @open-island="openIslandLogin"></home-desk>
+            @open-island="openIslandLogin"></home-desk>
         <section v-if="!tabletMode || !deskVisible" class="island-entry" :class="{ 'desk-island-entry': tabletMode }" id="island-entry">
             <div class="entry-landscape" aria-hidden="true"></div>
             <div class="entry-story">
