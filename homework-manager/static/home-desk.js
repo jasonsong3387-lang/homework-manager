@@ -150,22 +150,25 @@
         },
         mounted() {
             if (this.child) this.load();
-            this.timer = setInterval(() => {
-                const now = currentDay();
-                if (this.selectedDay === this.today && now !== this.today) this.selectedDay = now;
-                this.today = now;
-                if (this.child && !this.busy) {
-                    this.load();
-                }
-            }, 15000);
+            this.timer = setInterval(this.refreshSchedule, 15000);
+            document.addEventListener('visibilitychange', this.refreshSchedule);
         },
         beforeUnmount() {
             clearInterval(this.timer);
+            document.removeEventListener('visibilitychange', this.refreshSchedule);
             for (const timer of this.undoTimers.values()) clearTimeout(timer);
             this.fetchVersion++;
         },
         methods: {
             eventTime(value) { return eventTime.format(new Date(value)); },
+            refreshSchedule() {
+                if (document.hidden || this.busy || this.loading || !this.child) return;
+                const previousMonth = this.monthKey;
+                const now = currentDay();
+                if (this.selectedDay === this.today && now !== this.today) this.selectedDay = now;
+                this.today = now;
+                if (this.monthKey === previousMonth) this.load({ background: true });
+            },
             clearSelectedChildData() {
                 this.days = {};
                 this.history = [];
@@ -209,10 +212,10 @@
                 }
                 return result;
             },
-            async load() {
+            async load({ background = false } = {}) {
                 if (!this.child && !this.doorChildren.length) return;
                 const version = ++this.fetchVersion;
-                this.loading = true;
+                if (!background) this.loading = true;
                 try {
                     if (!this.showCalendar) {
                         const day = this.today;
@@ -237,10 +240,10 @@
                     this.history = result.history;
                     this.rules = result.rules || [];
                 } catch (error) {
-                    if (version !== this.fetchVersion) return;
+                    if (background || version !== this.fetchVersion) return;
                     this.message = error.message;
                 } finally {
-                    if (version === this.fetchVersion) this.loading = false;
+                    if (!background && version === this.fetchVersion) this.loading = false;
                 }
             },
             async openCalendar(name) {
