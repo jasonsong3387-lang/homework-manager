@@ -24,7 +24,7 @@
         },
         watch: {
             tasks(tasks) {
-                if (this.rewardItem !== null && !tasks.some(task => task.id === this.rewardItem && !task.reward_status)) {
+                if (this.rewardItem !== null && !tasks.some(task => task.id === this.rewardItem && task.reward_allowed && !task.reward_status)) {
                     this.rewardItem = null;
                 }
             }
@@ -50,12 +50,12 @@
                     </button>
                     <span v-else>{{ task.title }}</span>
                     <small v-if="task.reward_status" class="desk-reward-state">{{ task.reward_status === 'approved' ? '승인 완료' : '승인 대기' }}</small>
-                    <label v-else-if="actionable" class="desk-reward-toggle">
+                    <label v-else-if="actionable && task.reward_allowed" class="desk-reward-toggle">
                         <input type="checkbox" :checked="rewardItem === task.id" :disabled="busy"
                             :aria-label="task.title + ' 보상 요청'" @change="chooseReward(task, $event.target.checked)">
                         보상 요청
                     </label>
-                    <form v-if="actionable && !task.reward_status && rewardItem === task.id" class="desk-form desk-reward-form" @submit.prevent="sendReward(task)">
+                    <form v-if="actionable && task.reward_allowed && !task.reward_status && rewardItem === task.id" class="desk-form desk-reward-form" @submit.prevent="sendReward(task)">
                         <label>보상 종류
                             <select v-model="rewardGoal" :disabled="busy">
                                 <option value="A">숙제방 시간</option>
@@ -82,6 +82,7 @@
                 loading: false, busy: false, message: '',
                 showCalendar: !!this.adminToken, todayByChild: {}, checklistDay: '',
                 fetchVersion: 0, dayTitle: '', weeklyTitle: '', selectedWeekdays: [], rules: [],
+                dateRewardAllowed: false, weeklyRewardAllowed: false,
                 scheduleEditor: '', registrationDay: today, editingDate: null,
                 editingRule: null,
                 timer: null,
@@ -181,11 +182,10 @@
             resetCalendar(name) {
                 this.clearSelectedChildData();
                 this.child = name;
-                this.dayTitle = '';
-                this.editingDate = null;
+                this.selectedDay = this.today;
+                this.resetDate();
                 this.resetWeekly();
                 this.scheduleEditor = '';
-                this.selectedDay = this.today;
             },
             shiftMonth(offset) {
                 const [year, month] = this.monthKey.split('-').map(Number);
@@ -323,6 +323,7 @@
             resetWeekly() {
                 this.editingRule = null;
                 this.weeklyTitle = '';
+                this.weeklyRewardAllowed = false;
                 this.selectedWeekdays = [];
             },
             async openScheduleEditor(kind) {
@@ -362,18 +363,21 @@
             resetDate() {
                 this.registrationDay = this.selectedDay;
                 this.dayTitle = '';
+                this.dateRewardAllowed = false;
                 this.editingDate = null;
             },
             async editDate(task) {
                 this.editingDate = task.id;
                 this.registrationDay = this.selectedDay;
                 this.dayTitle = task.title;
+                this.dateRewardAllowed = task.reward_allowed;
                 await this.$nextTick();
                 this.$refs.dayTitle?.focus();
             },
             async editWeekly(rule) {
                 this.editingRule = rule.id;
                 this.weeklyTitle = rule.title;
+                this.weeklyRewardAllowed = rule.reward_allowed;
                 this.selectedWeekdays = [...rule.weekdays];
                 await this.$nextTick();
                 this.$refs.weeklyTitle?.focus();
@@ -390,7 +394,7 @@
                 const title = this.dayTitle.trim();
                 if (!title || !this.registrationDay) return;
                 return this.run(async () => {
-                    const payload = { child: this.child, title, day: this.registrationDay };
+                    const payload = { child: this.child, title, day: this.registrationDay, reward_allowed: this.dateRewardAllowed };
                     if (this.editingDate !== null) {
                         await this.api('/schedule/' + this.editingDate + '/date', 'PUT', payload);
                         this.message = '날짜별 일정을 수정했어요.';
@@ -406,7 +410,7 @@
                 const title = this.weeklyTitle.trim();
                 if (!title || !this.selectedWeekdays.length) return;
                 return this.run(async () => {
-                    const payload = { child: this.child, title, weekdays: this.selectedWeekdays };
+                    const payload = { child: this.child, title, weekdays: this.selectedWeekdays, reward_allowed: this.weeklyRewardAllowed };
                     if (this.editingRule !== null) {
                         await this.api('/schedule/' + this.editingRule + '/weekly', 'PUT', payload);
                         this.message = '정기 일정을 수정했어요.';
@@ -512,6 +516,10 @@
                         </div>
                         <label>날짜<input ref="registrationDay" v-model="registrationDay" type="date" required></label>
                         <label>할 일<input ref="dayTitle" v-model="dayTitle" maxlength="100" required placeholder="예: 코딩 수업"></label>
+                        <label class="desk-reward-permission">
+                            <input type="checkbox" v-model="dateRewardAllowed" :disabled="busy">
+                            숙제방·미래투자 보상 요청 허용
+                        </label>
                         <button type="submit" class="desk-primary" :disabled="busy || !registrationDay || !dayTitle.trim()">
                             {{ editingDate !== null ? '수정 저장' : '이날 할 일 저장' }}
                         </button>
@@ -544,6 +552,10 @@
                                 </label>
                             </div>
                         </fieldset>
+                        <label class="desk-reward-permission">
+                            <input type="checkbox" v-model="weeklyRewardAllowed" :disabled="busy">
+                            숙제방·미래투자 보상 요청 허용
+                        </label>
                         <button type="submit" class="desk-primary"
                             :disabled="busy || !weeklyTitle.trim() || !selectedWeekdays.length">
                             {{ editingRule !== null ? '수정 저장' : '정기 일정 저장' }}

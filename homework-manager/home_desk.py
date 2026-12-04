@@ -30,9 +30,13 @@ class UndoAttendance(BaseModel):
     token: str = Field(min_length=32, max_length=64)
 
 
-class WeeklySchedule(BaseModel):
+class ScheduleDetails(BaseModel):
     child: str
     title: str = Field(min_length=1, max_length=100)
+    reward_allowed: bool | None = None
+
+
+class WeeklySchedule(ScheduleDetails):
     weekdays: list[Literal[0, 1, 2, 3, 4, 5, 6]] = Field(default_factory=list, max_length=7)
 
 
@@ -49,9 +53,7 @@ class Schedule(WeeklySchedule):
     weekly: bool = False
 
 
-class DatedSchedule(BaseModel):
-    child: str
-    title: str = Field(min_length=1, max_length=100)
+class DatedSchedule(ScheduleDetails):
     day: date
 
 
@@ -69,7 +71,12 @@ def _db(data_file):
         db.row_factory = sqlite3.Row
         db.execute("""CREATE TABLE IF NOT EXISTS schedules (
             id INTEGER PRIMARY KEY AUTOINCREMENT, child TEXT NOT NULL, title TEXT NOT NULL,
-            start_day TEXT NOT NULL, weekly INTEGER NOT NULL)""")
+            start_day TEXT NOT NULL, weekly INTEGER NOT NULL, reward_allowed INTEGER NOT NULL DEFAULT 0)""")
+        if not any(row["name"] == "reward_allowed" for row in db.execute("PRAGMA table_info(schedules)")):
+            db.execute("BEGIN IMMEDIATE")
+            if not any(row["name"] == "reward_allowed" for row in db.execute("PRAGMA table_info(schedules)")):
+                db.execute("ALTER TABLE schedules ADD COLUMN reward_allowed INTEGER NOT NULL DEFAULT 0")
+            db.commit()
         db.execute("""CREATE TABLE IF NOT EXISTS checks (
             item INTEGER NOT NULL, day TEXT NOT NULL, PRIMARY KEY (item, day))""")
         db.execute("""CREATE TABLE IF NOT EXISTS schedule_weekdays (
@@ -164,6 +171,7 @@ def make_router(data_path, load_data, require_parent, queue_reward):
             days[day_key] = [
                 {"id": row["id"], "title": row["title"], "weekly": bool(row["weekly"]),
                  "done": (row["id"], day_key) in checks,
+                 "reward_allowed": bool(row["reward_allowed"]),
                  "reward_status": occurrences.get((row["id"], day_key))}
                 for row in schedules if _occurs(row, day)
                 or (row["id"], day_key) in checks or (row["id"], day_key) in occurrences
@@ -178,6 +186,7 @@ def make_router(data_path, load_data, require_parent, queue_reward):
                     weekday = (date.fromisoformat(row["start_day"]).weekday() + 1) % 7
                     mask = 1 << weekday
                 rules.append({"id": row["id"], "title": row["title"], "weekly": True,
+                              "reward_allowed": bool(row["reward_allowed"]),
                               "weekdays": [day for day in range(7) if mask & (1 << day)]})
         return {"days": days, "history": history, "rules": rules}
 
@@ -232,8 +241,8 @@ def make_router(data_path, load_data, require_parent, queue_reward):
         with _db(data_path()) as db:
             start = datetime.now(KOREA).date() if req.weekdays else req.day
             item = db.execute(
-                "INSERT INTO schedules (child, title, start_day, weekly) VALUES (?, ?, ?, ?)",
-                (req.child, title, start.isoformat(), req.weekly),
+                "INSERT INTO schedules (child, title, start_day, weekly, reward_allowed) VALUES (?, ?, ?, ?, ?)",
+                (req.child, title, start.isoformat(), req.weekly, bool(req.reward_allowed)),
             ).lastrowid
             if req.weekdays:
                 mask = sum(1 << weekday for weekday in set(req.weekdays))
@@ -260,8 +269,11 @@ def make_router(data_path, load_data, require_parent, queue_reward):
         mask = sum(1 << weekday for weekday in set(req.weekdays))
         with _db(data_path()) as db:
             db.execute("BEGIN IMMEDIATE")
-            if not db.execute("UPDATE schedules SET title = ? WHERE id = ? AND child = ? AND weekly = 1",
-                              (title, item, req.child)).rowcount:
+            if not db.execute(
+                """UPDATE schedules SET title = ?, reward_allowed = COALESCE(?, reward_allowed)
+                   WHERE id = ? AND child = ? AND weekly = 1""",
+                (title, req.reward_allowed, item, req.child),
+            ).rowcount:
                 raise HTTPException(404, "정기 일정을 찾을 수 없어요.")
             db.execute("INSERT OR REPLACE INTO schedule_weekdays VALUES (?, ?)", (item, mask))
         return {"success": True}
@@ -285,8 +297,12 @@ def make_router(data_path, load_data, require_parent, queue_reward):
                 db.execute("SELECT 1 FROM checks WHERE item = ?", (item,)).fetchone()
                 or (item, row["start_day"]) in _reward_occurrences(child)
             ):
-                raise HTTPException(409, "완료하거나 보상을 요청한 일정은 이름만 수정할 수 있어요.")
-            db.execute("UPDATE schedules SET title = ?, start_day = ? WHERE id = ?", (title, new_day, item))
+                raise HTTPException(409, "완료하거나 보상을 요청한 일정은 날짜를 바꿀 수 없어요.")
+            db.execute(
+                """UPDATE schedules SET title = ?, start_day = ?, reward_allowed = COALESCE(?, reward_allowed)
+                   WHERE id = ?""",
+                (title, new_day, req.reward_allowed, item),
+            )
         return {"success": True}
 
     @router.post("/reward")
@@ -303,6 +319,8 @@ def make_router(data_path, load_data, require_parent, queue_reward):
             ).fetchone()
             if not row or not _occurs(row, req.day):
                 raise HTTPException(404, "오늘 요청할 수 있는 보상을 찾을 수 없어요.")
+            if not row["reward_allowed"]:
+                raise HTTPException(422, "이 할 일은 보상을 요청할 수 없어요.")
             if not db.execute("SELECT 1 FROM checks WHERE item = ? AND day = ?",
                               (req.item, req.day.isoformat())).fetchone():
                 raise HTTPException(422, "오늘 할 일을 먼저 완료 체크해 주세요.")

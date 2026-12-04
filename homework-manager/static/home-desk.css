@@ -63,6 +63,23 @@
 .desk-task-list li.done > :first-child, .desk-calendar-task.done { text-decoration: line-through; }
 .desk-form { display: grid; gap: 9px; margin-top: 12px; }
 .desk-form label { display: grid; gap: 4px; font-size: .8rem; font-weight: 800; }
+.desk-form .desk-reward-permission {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    width: fit-content;
+    padding-inline: 8px;
+    border: 1px solid #d3ddbf;
+    border-radius: 9px;
+    cursor: pointer;
+}
+.desk-form .desk-reward-permission input {
+    width: 18px;
+    height: 18px;
+    min-height: 0;
+    accent-color: #4e7756;
+}
 .desk-repeat-days span { background: #f5f3e5; border: 1px solid #d3ddbf; border-radius: 9px; font-size: .8rem; font-weight: 800; }
 .desk-repeat-days input:checked + span { background: #dceccd; border-color: #73946d; }
 .desk-form legend { font-size: .75rem; font-weight: 800; }
