@@ -275,7 +275,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     </style>
     <link rel="stylesheet" href="/island-assets/island.css?v=3">
     <link rel="stylesheet" href="/island-assets/villagers.css?v=4">
-    <link rel="stylesheet" href="/island-assets/journey.css?v=3">
+    <link rel="stylesheet" href="/island-assets/journey.css?v=4">
     <link rel="stylesheet" href="/island-assets/home-desk.css?v=19">
     <script src="/island-assets/home-desk.js?v=20"></script>
 </head>
@@ -388,18 +388,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             </div>
         </header>
 
-        <nav class="goal-navigation" aria-label="숙제방과 미래투자 이동" @keydown.left.prevent="switchGoal('A')" @keydown.right.prevent="switchGoal('B')">
-            <button class="goal-arrow" @click="switchGoal('A')" :disabled="currentGoalType === 'A'" aria-label="왼쪽 숙제방으로 이동">←</button>
-            <div class="goal-destinations">
-                <button @click="switchGoal('A')" :aria-pressed="currentGoalType === 'A'">🌿 <span>숙제방</span></button>
-                <span class="goal-route" aria-hidden="true">···</span>
-                <button @click="switchGoal('B')" :aria-pressed="currentGoalType === 'B'">🌱 <span>미래투자</span></button>
-            </div>
-            <button class="goal-arrow" @click="switchGoal('B')" :disabled="currentGoalType === 'B'" aria-label="오른쪽 미래투자로 이동">→</button>
-            <span class="sr-only" role="status">{{ currentGoalType === 'A' ? '숙제방, 두 공간 중 첫 번째' : '미래투자, 두 공간 중 두 번째' }}</span>
-        </nav>
+        <goal-navigation v-if="!isAdmin" :goal="currentGoalType" @switch-goal="switchGoal"></goal-navigation>
         <Transition :name="goalSlideName" mode="out-in">
-        <main :key="currentGoalType" class="max-w-4xl mx-auto px-4 mt-4">
+        <main :key="isAdmin ? 'parent' : currentGoalType" class="max-w-4xl mx-auto px-4 mt-4">
             <home-desk v-if="isAdmin && showHomeDesk" :children="childList" :initial-child="selectedChild" :admin-token="adminToken" @close="showHomeDesk = false"></home-desk>
             <section class="island-hero">
                 <div class="hero-copy"><span class="island-eyebrow">{{ islandDate }} · 나의 작은 성장 여행</span>
@@ -427,6 +418,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 </div><strong class="progress-number">{{ taskProgress }}<small>%</small></strong>
             </section>
             
+            <goal-navigation v-if="isAdmin" class="parent-goal-navigation"
+                :goal="currentGoalType" @switch-goal="switchGoal"></goal-navigation>
             <!-- 🧑‍🤝‍🧑 아이 선택 탭 -->
             <section class="mb-6 flex flex-wrap items-center justify-between gap-4 bg-white p-3 rounded-2xl border border-slate-100 shadow-sm">
                 <div class="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
@@ -783,11 +776,27 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         </nav>
       </div>
     </div>
+    <script type="text/x-template" id="goal-navigation-template">
+        <nav class="goal-navigation" aria-label="숙제방과 미래투자 이동"
+            @keydown.left.prevent="$emit('switch-goal', 'A')" @keydown.right.prevent="$emit('switch-goal', 'B')">
+            <button type="button" class="goal-arrow" @click="$emit('switch-goal', 'A')" :disabled="goal === 'A'" aria-label="왼쪽 숙제방으로 이동">←</button>
+            <div class="goal-destinations">
+                <button type="button" @click="$emit('switch-goal', 'A')" :aria-pressed="goal === 'A'">🌿 <span>숙제방</span></button>
+                <span class="goal-route" aria-hidden="true">···</span>
+                <button type="button" @click="$emit('switch-goal', 'B')" :aria-pressed="goal === 'B'">🌱 <span>미래투자</span></button>
+            </div>
+            <button type="button" class="goal-arrow" @click="$emit('switch-goal', 'B')" :disabled="goal === 'B'" aria-label="오른쪽 미래투자로 이동">→</button>
+            <span class="sr-only" role="status">{{ goal === 'A' ? '숙제방, 두 공간 중 첫 번째' : '미래투자, 두 공간 중 두 번째' }}</span>
+        </nav>
+    </script>
     <script>
         const { createApp } = Vue;
 
         createApp({
-            components: typeof window === 'undefined' ? {} : { HomeDesk: window.HomeDesk },
+            components: {
+                ...(typeof window === 'undefined' ? {} : { HomeDesk: window.HomeDesk }),
+                GoalNavigation: { template: '#goal-navigation-template', props: { goal: String }, emits: ['switch-goal'] }
+            },
             data() {
                 return {
                     isAdmin: false,          // 기본 화면 모드: 아이들 모드
@@ -1207,7 +1216,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     if (goalType === this.currentGoalType) return;
                     this.goalSlideName = goalType === 'B' ? 'goal-next' : 'goal-previous';
                     this.currentGoalType = goalType;
-                    window.scrollTo({ top: 0, behavior: 'instant' });
+                    if (!this.isAdmin) window.scrollTo({ top: 0, behavior: 'instant' });
                     this.fetchData(false);
                 },
                 goHome() {

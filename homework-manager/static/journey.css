@@ -39,3 +39,15 @@
 /* Keep the destination switcher in the page flow while pinning it during scroll. */
 .goal-navigation{position:sticky;top:76px;z-index:55}
 @media(max-width:760px){.goal-navigation{top:128px}}
+
+.parent-goal-navigation {
+    position: static;
+    margin: 0 0 10px;
+}
+.parent-goal-navigation .goal-arrow {
+    position: static;
+    flex-shrink: 0;
+    transform: none;
+}
+.parent-goal-navigation .goal-arrow:hover:not(:disabled),
+.parent-goal-navigation .goal-arrow:focus-visible { transform: scale(1.06); }
