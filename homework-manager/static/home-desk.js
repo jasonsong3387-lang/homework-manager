@@ -502,13 +502,21 @@
                         aria-controls="desk-date-panel" @click="openScheduleEditor('date')">＋ 특정 날짜 할 일 추가</button>
                 </div>
                 </div>
-                <div v-if="history.length" class="desk-history">
-                    <strong>{{ adminToken ? '최근 우리 집 기록' : '마지막 현관 기록' }}</strong>
-                    <ul>
-                        <li v-for="(event, index) in (adminToken ? history : history.slice(0, 1))" :key="index">
-                            <span v-if="adminToken">{{ event.child }} · </span>{{ event.status }} <time :datetime="event.recorded_at">{{ eventTime(event.recorded_at) }}</time>
-                        </li>
-                    </ul>
+                <div v-if="adminToken" class="desk-history">
+                    <strong>오늘의 현관 기록</strong>
+                    <p v-if="history.length" class="desk-history-latest">
+                        {{ history[0].child }} · {{ history[0].status }}
+                        <time :datetime="history[0].recorded_at">{{ eventTime(history[0].recorded_at) }}</time>
+                    </p>
+                    <p v-else-if="!loading">오늘 기록이 없어요.</p>
+                    <details v-if="history.length > 1">
+                        <summary>오늘 기록 더 보기 ({{ history.length - 1 }}건)</summary>
+                        <ul>
+                            <li v-for="event in history.slice(1)" :key="event.id">
+                                {{ event.child }} · {{ event.status }} <time :datetime="event.recorded_at">{{ eventTime(event.recorded_at) }}</time>
+                            </li>
+                        </ul>
+                    </details>
                 </div>
                 <section v-if="child && scheduleEditor === 'date'" id="desk-date-panel"
                     class="desk-registration-panel" aria-label="날짜별 일정 관리">

@@ -4,6 +4,7 @@ import asyncio
 import calendar
 from contextlib import closing, contextmanager
 from datetime import date, datetime, timedelta, timezone
+import json
 from pathlib import Path
 import secrets
 import sqlite3
@@ -89,15 +90,45 @@ def _db(data_file):
         yield db
 
 
+def _today_attendance(db, now):
+    today = now.date()
+    return db.execute(
+        """SELECT id, child, status, recorded_at FROM attendance
+           WHERE recorded_at >= ? AND recorded_at < ?
+             AND NOT EXISTS (SELECT 1 FROM attendance_undo
+                 WHERE attendance_id = attendance.id AND expires > ?)
+           ORDER BY id DESC""",
+        (today.isoformat(), (today + timedelta(days=1)).isoformat(), now.timestamp()),
+    ).fetchall()
+
+
+def _attendance_line(event):
+    recorded = datetime.fromisoformat(event["recorded_at"]).astimezone(KOREA)
+    period = "오전" if recorded.hour < 12 else "오후"
+    return f'{event["child"]} · {event["status"]} · {period} {recorded.hour % 12 or 12}:{recorded.minute:02}'
+
+
 def _send_attendance(path, event_id):
+    now = datetime.now(KOREA)
     with _db(path) as db:
-        event = db.execute("SELECT 1 FROM attendance WHERE id = ?", (event_id,)).fetchone()
-    if event:
-        parent_push.notify(path, {
-            "title": "스스로 숲 · 현관 소식",
-            "body": "엄빠 모드에서 아이의 현관 기록을 확인해 주세요.",
-            "destination": "door",
-        })
+        event = db.execute(
+            "SELECT id, child, status, recorded_at FROM attendance WHERE id = ?", (event_id,)
+        ).fetchone()
+        if not event:
+            return
+        earlier = [row for row in _today_attendance(db, now) if row["id"] < event_id]
+    message = {"title": _attendance_line(event), "body": "오늘의 현관 기록", "destination": "door"}
+    more = "\n나머지 기록은 알림을 눌러 확인해 주세요."
+    if not earlier:
+        message["body"] = "오늘의 현관 기록은 알림을 눌러 확인할 수 있어요."
+    for row in earlier:
+        body = message["body"] + "\n" + _attendance_line(row)
+        # Reserve room for encryption overhead and the link hint in the push payload.
+        if len(json.dumps({**message, "body": body + more})) > 3000:
+            message["body"] += more
+            break
+        message["body"] = body
+    parent_push.notify(path, message)
 
 
 async def _notify_after_undo(path, event_id, deadline):
@@ -157,12 +188,7 @@ def make_router(data_path, load_data, require_parent, queue_reward):
             )}
             history = []
             if family:
-                history = [dict(row) for row in db.execute(
-                    """SELECT child, status, recorded_at FROM attendance
-                       WHERE NOT EXISTS (SELECT 1 FROM attendance_undo
-                           WHERE attendance_id = attendance.id AND expires > ?)
-                       ORDER BY id DESC LIMIT 8""", (time.time(),),
-                )]
+                history = [dict(row) for row in _today_attendance(db, datetime.now(KOREA))]
         days = {}
         occurrences = _reward_occurrences(record)
         for number in range(1, last.day + 1):

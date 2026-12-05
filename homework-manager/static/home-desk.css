@@ -39,7 +39,9 @@
 .desk-actions button > span { font-size: 24px; }
 .desk-actions strong { font-size: clamp(14px, 2.5vw, 20px); }
 .desk-message, .desk-history { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: #eef1de; }
-.desk-history ul { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 4px; }
+.desk-history ul { display: grid; gap: 6px; margin-top: 4px; }
+.desk-history-latest { margin-top: 5px; font-weight: 800; }
+.desk-history summary { min-height: 44px; padding: 10px 0; font-size: .85rem; font-weight: 800; cursor: pointer; }
 .desk-history li, .desk-message { font-size: .85rem; }
 .desk-history time { padding-left: 4px; color: #536c51; }
 .desk-planner { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; margin-top: 18px; }
